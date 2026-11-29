@@ -30,7 +30,7 @@ SECURITY_HEADERS = {
 
 
 async def janitor() -> None:
-  """Le durate promesse dall'informativa (sessioni, cache di 60 secondi) valgono anche quando nessuno usa l'app."""
+  """Le durate promesse dall'informativa (sessioni, cache delle risposte) valgono anche quando nessuno usa l'app."""
   while True:
     await asyncio.sleep(JANITOR_SECONDS)
     store.prune()

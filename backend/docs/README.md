@@ -10,7 +10,8 @@ app/
   main.py        app FastAPI, lifespan, middleware (limite IP, body, header), CORS, router
   config.py      tutte le impostazioni (da .env) e i controlli per la produzione
   security.py    JWT, rate limiter, dipendenza `current_session` usata da ogni endpoint protetto
-  classeviva.py  sessioni ClasseViva (login, cache, ri-login) e traduzione degli errori
+  classeviva.py  sessioni ClasseViva (login, cache per utente, ri-login) e traduzione degli errori
+  upstream.py    uscita verso ClasseViva: limiti globali, interruttore (blocco Akamai, 429, guasti), contatori
   errors.py      formato errori {"code","message"}
   auth.py        POST /auth/login, GET /auth/me, POST /auth/refresh, POST /auth/logout
   schedules.py   orari (JSON o DB) + endpoint /schedules
@@ -141,6 +142,8 @@ Formato `{"code": "...", "message": "..."}`. Le validazioni dei parametri rispon
 | 422 | `invalid_range`, `range_too_large`, `invalid_parameter`, `date_out_of_range` | date di agenda e assenze |
 | 429 | `rate_limited`, `too_many_attempts` | troppe richieste (header `Retry-After`) |
 | 502 | `classeviva_error` | ClasseViva non risponde |
+| 503 | `classeviva_unavailable` | ClasseViva ci blocca, ci limita (429) o è guasto: per un po' non lo si chiama (header `Retry-After`) |
+| 503 | `busy` | troppe richieste a ClasseViva da tutto il server in questo momento (header `Retry-After`) |
 | 500 | `internal_error` | errore inatteso, dettagli solo nei log |
 | 503 | `database_unavailable`, `changes_unavailable` | DB o dati locali non disponibili |
 | 503 | `push_disabled` | notifiche push non configurate (mancano `VAPID_*` o `DATABASE_URL`) |
@@ -153,6 +156,9 @@ fornisce il contenuto come file).
 
 - JWT HS256 con `sub`, `sid`, `iss`, `aud`, `iat`, `exp` obbligatori.
 - Rate limit (finestra di 1 minuto, in memoria): per IP 300, per utente 60, in più 20 sugli endpoint che chiamano ClasseViva (voti, agenda, lezioni, assenze, bacheca, didattica), login 5 per (IP, username); dopo 10 password sbagliate in 15 minuti blocco temporaneo.
+- Verso ClasseViva, per tutto il server (`app/upstream.py`): `UPSTREAM_RATE_PER_SECOND` richieste al secondo (picco
+  `UPSTREAM_BURST`), `UPSTREAM_LOGINS_PER_MINUTE` login al minuto, `UPSTREAM_MAX_CONCURRENT` chiamate insieme; con il
+  blocco di Akamai, un 429 o errori ripetuti si smette di chiamare per un po' e si risponde 503.
 - Body max 16 KB, header di sicurezza, CORS e host espliciti, `/docs` spento in produzione.
 - Download: il file passa a pezzi da 64 KB senza stare in memoria, al massimo `MAX_DOWNLOAD_MB` (250) e
   `MAX_PARALLEL_DOWNLOADS` (2) per utente; i redirect si seguono solo in https verso `*.spaggiari.eu`.

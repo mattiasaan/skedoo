@@ -1,6 +1,6 @@
 # Informativa sulla privacy
 
-*Ultimo aggiornamento: 25 novembre 2026*
+*Ultimo aggiornamento: 29 novembre 2026*
 
 Questa informativa spiega quali dati personali tratta Skedoo, perché, per quanto tempo e quali diritti hai. È resa ai sensi degli articoli 13 e 14 del Regolamento (UE) 2016/679 ("GDPR") e del D.Lgs. 196/2003 ("Codice privacy").
 
@@ -37,8 +37,8 @@ Fornire le credenziali è necessario per usare Skedoo: senza non è possibile ac
 Quando apri una schermata, Skedoo legge da ClasseViva i dati che servono a mostrarla: nome, cognome e scuola; voti e materie; agenda, compiti e verifiche; assenze, ritardi e uscite; lezioni e argomenti; materiali didattici; comunicazioni della bacheca.
 
 - Questi dati **non vengono salvati** nel database né su disco. I file che scarichi (allegati e materiali) passano dal server a pezzi, senza essere salvati.
-- Per alleggerire il carico su ClasseViva, ogni risposta resta in memoria sul server **per circa 60 secondi**, poi viene scartata.
-- Il **motivo delle giustificazioni** delle assenze (che può riguardare la salute) viene scartato appena arriva da ClasseViva: Skedoo non lo mostra e non lo conserva, nemmeno per quei 60 secondi.
+- Per alleggerire il carico su ClasseViva, ogni risposta resta in memoria sul server **al massimo 30 minuti** (l'elenco delle materie con i nomi dei docenti **al massimo 12 ore**), poi viene scartata; sparisce prima se esci da tutti i tuoi dispositivi. Nei primi minuti (5 per voti, agenda e bacheca, 10 per le assenze, 30 per i materiali didattici) Skedoo la riusa invece di richiederla; dopo, la usa solo se in quel momento ClasseViva non risponde. Le risposte valgono solo per il tuo account: le vedono soltanto i dispositivi collegati con quell'account.
+- Il **motivo delle giustificazioni** delle assenze (che può riguardare la salute) viene scartato appena arriva da ClasseViva: Skedoo non lo mostra e non lo conserva, nemmeno per quei minuti.
 - Altri contenuti del registro (per esempio le note dei docenti o le comunicazioni) potrebbero contenere informazioni delicate: Skedoo non li cerca né li elabora, li mostra soltanto a te, così come arrivano da ClasseViva.
 
 ### 2.3 Dati salvati sul tuo dispositivo
@@ -95,7 +95,7 @@ Skedoo **non** prende decisioni automatizzate che producano effetti giuridici su
 | Dato | Conservazione |
 |---|---|
 | Password ClasseViva | Solo cifrata, in memoria (RAM), fino al logout, a 7 giorni di inattività, al riavvio del server o all'accesso da più di 10 dispositivi; la chiave resta solo sul tuo dispositivo |
-| Dati del registro (voti, agenda, assenze...) | In memoria per circa 60 secondi, poi scartati; il motivo delle giustificazioni non viene conservato |
+| Dati del registro (voti, agenda, assenze...) | In memoria al massimo 30 minuti (l'elenco delle materie con i docenti al massimo 12 ore) e non oltre l'uscita da tutti i dispositivi, poi scartati; il motivo delle giustificazioni non viene conservato |
 | Token di accesso | Rinnovato mentre usi l'app: scade dopo 7 giorni di inattività e comunque dopo 90 giorni dall'accesso; cancellato dal dispositivo al logout |
 | Dati sul tuo dispositivo | Finché esci o cancelli i dati del sito dal browser (classe e preferenze restano anche dopo il logout, finché non li cancelli) |
 | Contatori anti-abuso | In memoria, da 1 a 60 minuti |
