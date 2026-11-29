@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app import classeviva  # noqa: E402
+from app import classeviva, upstream  # noqa: E402
 from app.config import get_settings  # noqa: E402
 from app.main import app  # noqa: E402
 from app.schedules import get_store  # noqa: E402
@@ -150,6 +150,7 @@ def client(monkeypatch, settings, data_dir):
   monkeypatch.setattr(settings, "data_dir", data_dir)
   FakeUtente.calls, FakeUtente.fail, FakeUtente.no_subjects = [], False, False
   classeviva.store._sessions.clear()
+  upstream.reset()
   limiter.clear()
   get_store.cache_clear()
   with TestClient(app) as c:

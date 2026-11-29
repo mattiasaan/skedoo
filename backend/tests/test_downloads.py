@@ -162,3 +162,15 @@ def test_filenames():
   header = downloads.content_disposition('verifica "finale" è.pdf')
   assert header.startswith('attachment; filename="verifica finale .pdf"')
   assert "filename*=UTF-8''verifica%20%22finale%22%20%C3%A8.pdf" in header
+
+
+def test_blocked_download_is_503_without_a_new_login(client, auth, upstream, monkeypatch):
+  from app.upstream import UpstreamUnavailable
+
+  def blocked(conn, url):
+    upstream["urls"].append(url)
+    raise UpstreamUnavailable(1800, "blocco di Akamai")
+  monkeypatch.setattr(downloads, "_open", blocked)
+  r = client.get("/bacheca/CF/12/allegati/1", headers=auth)
+  assert r.status_code == 503 and r.json()["code"] == "classeviva_unavailable" and r.headers["retry-after"] == "1800"
+  assert upstream["relogins"] == 0 and len(upstream["urls"]) == 1 and downloads.slots._active == {}

@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import agenda, auth, grades, schedules, absences, board, didactics, changes, lessons, push, push_sender
+from . import agenda, auth, grades, schedules, absences, board, didactics, changes, lessons, push, push_sender, upstream
 from .classeviva import store
 from .config import get_settings
 from .db import Base, get_engine
@@ -20,6 +20,7 @@ settings = get_settings()
 
 MAX_BODY_BYTES = 16 * 1024  # le richieste sono piccole (il login pesa poche decine di byte)
 JANITOR_SECONDS = 30  # ogni quanto si tolgono dalla memoria sessioni scadute e risposte di ClasseViva vecchie
+STATS_SECONDS = 5 * 60  # ogni quanto si scrive nel log la riga con le richieste a ClasseViva (app/upstream.py)
 SECURITY_HEADERS = {
   "X-Content-Type-Options": "nosniff",
   "X-Frame-Options": "DENY",
@@ -35,13 +36,20 @@ async def janitor() -> None:
     store.prune()
 
 
+async def report_upstream() -> None:
+  """Una riga di log ogni STATS_SECONDS: richieste a ClasseViva, login, errori, pause (serve a tarare i limiti)."""
+  while True:
+    await asyncio.sleep(STATS_SECONDS)
+    upstream.log_stats()
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
   if settings.schedule_source == "db" or settings.push_enabled:  # orari e iscrizioni push stanno nel database
     with Session(get_engine()) as db:  # se il database non risponde meglio fallire subito che a ogni richiesta
       db.execute(select(1))
     Base.metadata.create_all(get_engine())  # crea solo le tabelle che mancano (vuote finché non importi gli orari)
-  tasks = [asyncio.create_task(janitor())]
+  tasks = [asyncio.create_task(janitor()), asyncio.create_task(report_upstream())]
   if settings.push_enabled:
     tasks.append(asyncio.create_task(push_sender.run_forever()))
   try:

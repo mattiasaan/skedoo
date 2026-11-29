@@ -27,6 +27,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from classeviva import Utente, eccezioni
 
+from . import upstream
 from .config import get_settings
 from .errors import AppError
 
@@ -34,7 +35,13 @@ log = logging.getLogger("skedoo")
 
 
 def translate(exc: Exception) -> AppError:
-  """Da eccezione di Classeviva.py a errore per il frontend."""
+  """Da eccezione di Classeviva.py (o di app/upstream.py) a errore per il frontend."""
+  if isinstance(exc, upstream.UpstreamBusy):
+    return AppError(503, "busy", "Skedoo è molto usato in questo momento, riprova tra qualche secondo",
+                    {"Retry-After": str(exc.retry_after)})
+  if isinstance(exc, upstream.UpstreamUnavailable):
+    return AppError(503, "classeviva_unavailable", "ClasseViva non risponde in questo momento, riprova tra qualche minuto",
+                    {"Retry-After": str(exc.retry_after)})
   if isinstance(exc, eccezioni.PasswordNonValida):
     return AppError(401, "invalid_credentials", "Username o password ClasseViva non validi")
   if isinstance(exc, (eccezioni.FormatoNonValido, eccezioni.ParametroNonValido)):
@@ -81,6 +88,9 @@ def account_type(ident: str | None) -> str | None:
   da `whoami`; se il codice non ha la forma attesa il tipo resta sconosciuto (None)."""
   match = re.match(r"^([SG])\d", (ident or "").strip().upper())
   return _ACCOUNT_TYPES[match.group(1)] if match else None
+
+
+SESSION_EXPIRED = (401, 403)  # così ClasseViva risponde a una sessione scaduta (anche ai download, downloads.py)
 
 
 class Connection(NamedTuple):
@@ -138,12 +148,16 @@ class CvSession:
 
   def _run(self, method: str, args: tuple, key: bytes | None):
     with self._unlocked(key):
+      upstream.clear_last_status()
       try:
         return asyncio.run(getattr(self.utente, method)(*args))
-      except eccezioni.ErroreHTTP as e:
-        if isinstance(e, eccezioni.ErroreHTTP404):
+      except eccezioni.ErroreHTTP:
+        # Nuovo login e un solo altro tentativo SOLO se ClasseViva dice che la sessione è scaduta. Su 404, 5xx o
+        # risposte strane un altro giro (con login) moltiplicherebbe le richieste proprio quando ClasseViva è in
+        # difficoltà; blocco e 429 non arrivano nemmeno qui (UpstreamUnavailable, app/upstream.py).
+        if upstream.last_status() not in SESSION_EXPIRED:
           raise
-        self.utente.inizio = None  # sessione probabilmente scaduta su ClasseViva: nuovo login e un solo tentativo
+        self.utente.inizio = None
         return asyncio.run(getattr(self.utente, method)(*args))
 
   def _connect(self, key: bytes | None, relogin: bool) -> Connection:
@@ -164,7 +178,8 @@ class CvSession:
     if hit and now - hit[0] < ttl:
       return hit[1]
     try:
-      result = await asyncio.to_thread(self._run, method, args, key)
+      async with upstream.slot():
+        result = await asyncio.to_thread(self._run, method, args, key)
     except AppError:
       raise
     except Exception as e:
@@ -186,7 +201,8 @@ class CvSession:
     trasferimento bloccherebbe le altre chiamate dell'utente. `relogin` forza un nuovo login."""
     self.last_used = time.monotonic()
     try:
-      return await asyncio.to_thread(self._connect, key, relogin)
+      async with upstream.slot():
+        return await asyncio.to_thread(self._connect, key, relogin)
     except AppError:
       raise
     except Exception as e:
@@ -271,8 +287,10 @@ class SessionStore:
   async def login(self, username: str, password: str) -> tuple[CvSession, bytes]:
     """Restituisce la sessione e la chiave della password cifrata: la chiave va nel JWT e NON va conservata."""
     utente = Utente(username, password)
+    upstream.attach(utente)  # da qui ogni richiesta di questo utente passa dai limiti globali
     try:
-      await asyncio.to_thread(lambda: asyncio.run(utente.accedi()))
+      async with upstream.slot():
+        await asyncio.to_thread(lambda: asyncio.run(utente.accedi()))
     except Exception as e:
       raise translate(e) from e
     session = CvSession(username, utente)

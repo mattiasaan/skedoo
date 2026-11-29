@@ -106,8 +106,10 @@ async def fetch_board(username: str, password: str) -> tuple[Any, list[dict[str,
     from classeviva import Utente
   except ImportError as exc:
     raise RuntimeError("Dipendenza Classeviva.py non installata") from exc
+  from app.upstream import attach
 
   user = Utente(username, password)
+  attach(user)  # limiti e interruttore come per l'API (stato di questo processo): con un blocco smette di insistere
   try:
     await user.accedi()
     board = await user.bacheca()

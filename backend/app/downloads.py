@@ -23,7 +23,8 @@ from urllib.parse import quote, urljoin, urlsplit
 import requests
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from .classeviva import ActiveSession, Connection
+from . import upstream
+from .classeviva import ActiveSession, Connection, SESSION_EXPIRED, translate
 from .config import get_settings
 from .errors import AppError
 
@@ -86,7 +87,7 @@ def _trusted(url: str) -> bool:
 
 def _open(conn: Connection, url: str) -> tuple[requests.Session, requests.Response]:
   """GET in streaming con i cookie dell'utente. Chi riceve la risposta deve chiudere risposta e sessione."""
-  http = requests.Session()
+  http = upstream.mount(requests.Session())  # come le altre chiamate: limiti globali e interruttore
   http.headers.update(conn.headers)
   http.cookies.update(conn.cookies)
   try:
@@ -104,6 +105,9 @@ def _open(conn: Connection, url: str) -> tuple[requests.Session, requests.Respon
     http.close()
     log.warning("Download: ClasseViva non raggiungibile (%s)", e.__class__.__name__)
     raise AppError(502, "classeviva_error", "ClasseViva non ha risposto, riprova tra poco") from e
+  except BaseException:  # es. UpstreamUnavailable: la sessione non deve restare aperta
+    http.close()
+    raise
   http.close()
   raise AppError(502, "classeviva_error", "ClasseViva non ha restituito il file")
 
@@ -147,6 +151,15 @@ def content_disposition(filename: str | None) -> str:
   return f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(filename, safe='')}"
 
 
+async def _open_gated(conn: Connection, url: str) -> tuple[requests.Session, requests.Response]:
+  """`_open` in un thread, occupando un posto tra le chiamate a ClasseViva in corso (app/upstream.py)."""
+  try:
+    async with upstream.slot():
+      return await asyncio.to_thread(_open, conn, url)
+  except upstream.UpstreamUnavailable as e:
+    raise translate(e) from e
+
+
 async def stream_file(
   session: ActiveSession,
   build_url: Callable[[str], str],
@@ -164,11 +177,12 @@ async def stream_file(
   http = response = None
   try:
     conn = await session.connection()
-    http, response = await asyncio.to_thread(_open, conn, build_url(conn.student_id))
-    if response.status_code in (401, 403):  # sessione ClasseViva scaduta: nuovo login e un solo altro tentativo
+    http, response = await _open_gated(conn, build_url(conn.student_id))
+    # sessione ClasseViva scaduta: nuovo login e un solo altro tentativo (il 403 del blocco di Akamai non arriva qui)
+    if response.status_code in SESSION_EXPIRED:
       _close(http, response)
       conn = await session.connection(relogin=True)
-      http, response = await asyncio.to_thread(_open, conn, build_url(conn.student_id))
+      http, response = await _open_gated(conn, build_url(conn.student_id))
 
     if response.status_code == 404:
       raise AppError(404, "file_not_found", "File non trovato su ClasseViva")
