@@ -292,7 +292,9 @@ Dal Pi del backend, per verificare che l'OCR sia raggiungibile e che il token si
 docker compose exec worker python -c "import os,urllib.request as u; print(u.urlopen(os.environ['OCR_URL']+'/health').read())"
 ```
 
-Il worker gira subito all'avvio e poi ogni `BACHECA_FETCH_INTERVAL_SECONDS` (15 minuti di default).
+Il worker gira subito all'avvio e poi ogni `BACHECA_FETCH_INTERVAL_SECONDS` (15 minuti di default), solo tra
+`BACHECA_FETCH_START` e `BACHECA_FETCH_END` (06:30 e 21:00): di notte non chiama ClasseViva, e le comunicazioni
+pubblicate in quelle ore arrivano al primo giro della mattina. Tiene la sessione ClasseViva da un giro all'altro.
 Se l'OCR non è ancora pronto, le immagini vengono rilette al giro successivo. Quelle già lette restano in cache.
 
 ## Manutenzione

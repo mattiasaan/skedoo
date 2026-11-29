@@ -201,7 +201,8 @@ TEST_DATABASE_URL=postgresql://… python -m pytest -q tests/test_db.py   # su P
 ### Aggiornamento periodico della bacheca
 
 Il runner usa `CLASSVIVA_USERNAME` e `CLASSVIVA_PASSWORD` da `.env` o
-dall'ambiente del processo. Esegue subito un fetch e poi ogni 15 minuti:
+dall'ambiente del processo. Esegue subito un fetch e poi ogni 15 minuti, solo tra le 06:30 e le 21:00, tenendo la
+sessione ClasseViva da un giro all'altro:
 
 ```bash
 python -m scripts.bacheca_fetch.run_periodic
@@ -211,6 +212,8 @@ Variabili opzionali:
 
 - `BACHECA_FETCH_INTERVAL_SECONDS`: intervallo in secondi, maggiore di zero;
 - `BACHECA_FETCH_RUN_ON_START=false`: salta il fetch iniziale;
+- `BACHECA_FETCH_START`, `BACHECA_FETCH_END`: fascia oraria `HH:MM` in cui si chiama ClasseViva (default `06:30` e
+  `21:00`, ora di `TIMEZONE`; uguali = sempre);
 - `CLASSVIVA_BOARD_OUTPUT`: JSON prodotto (default `data/bacheca_fetch/board_matches.json`);
 - `CLASSVIVA_BOARD_ATTACHMENTS`: directory degli allegati;
 - `BACHECA_FETCH_LOG_LEVEL`: livello di logging, default `INFO`.

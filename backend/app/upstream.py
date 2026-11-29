@@ -37,6 +37,7 @@ from .config import get_settings
 
 log = logging.getLogger("skedoo")
 
+SESSION_EXPIRED = (401, 403)  # così ClasseViva risponde a una sessione scaduta: lì (e solo lì) si rifà il login
 LOGIN_PATH = "/home/app/default/login.php"  # primo passo di ogni login di Classeviva.py (poi AuthApi4 e whoami)
 
 BLOCK_SECONDS, BLOCK_MAX_SECONDS = 30 * 60, 2 * 3600  # pausa dopo il blocco di Akamai (raddoppia se si ripete)

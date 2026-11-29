@@ -189,7 +189,7 @@ def account_type(ident: str | None) -> str | None:
   return _ACCOUNT_TYPES[match.group(1)] if match else None
 
 
-SESSION_EXPIRED = (401, 403)  # così ClasseViva risponde a una sessione scaduta (anche ai download, downloads.py)
+SESSION_EXPIRED = upstream.SESSION_EXPIRED  # anche per i download (downloads.py)
 
 
 class Connection(NamedTuple):

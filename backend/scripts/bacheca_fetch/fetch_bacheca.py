@@ -33,6 +33,16 @@ FILE_RETENTION_DAYS = 30
 
 log = logging.getLogger("skedoo.bacheca_fetch")
 
+# L'Utente dell'account di servizio resta tra un giro e l'altro (il worker è un processo sempre acceso): prima ogni giro
+# faceva un login nuovo (3 richieste), 96 al giorno. Classeviva.py rifà da sola il login quando la sua sessione ha più
+# di 90 minuti; se ClasseViva la chiude prima, fetch_board se ne accorge (401/403) e rifà il login una volta.
+_session: dict[str, Any] = {}
+
+
+def forget_session() -> None:
+  """Il prossimo giro parte da un login nuovo (dopo un errore, o di notte quando il worker non chiama ClasseViva)."""
+  _session.clear()
+
 
 def _text(value: Any) -> str:
   """Rende ricercabili anche le bacheche con campi annidati."""
@@ -103,22 +113,35 @@ def save_matches(
 async def fetch_board(username: str, password: str) -> tuple[Any, list[dict[str, Any]]]:
   """Effettua il login e scarica la bacheca tramite Classeviva.py."""
   try:
-    from classeviva import Utente
+    from classeviva import Utente, eccezioni
   except ImportError as exc:
     raise RuntimeError("Dipendenza Classeviva.py non installata") from exc
-  from app.upstream import attach
+  from app.upstream import SESSION_EXPIRED, attach, last_status
 
-  user = Utente(username, password)
-  attach(user)  # limiti e interruttore come per l'API (stato di questo processo): con un blocco smette di insistere
+  user = _session.get("user")
+  reused = user is not None and user.id == username and user.password == password
+  if not reused:
+    user = Utente(username, password)
+    attach(user)  # limiti e interruttore come per l'API (stato di questo processo): con un blocco smette di insistere
   try:
-    await user.accedi()
-    board = await user.bacheca()
+    try:
+      await user.accedi()  # non fa niente se la sessione è ancora buona
+      board = await user.bacheca()
+    except eccezioni.ErroreHTTP:
+      if not (reused and last_status() in SESSION_EXPIRED):
+        raise
+      user.inizio = None  # ClasseViva ha chiuso la sessione prima del previsto: nuovo login e un solo altro tentativo
+      await user.accedi()
+      board = await user.bacheca()
+    if not isinstance(board, list) or not all(isinstance(entry, Mapping) for entry in board):
+      raise RuntimeError("La risposta della bacheca ClasseViva non ha il formato atteso")
   except (RuntimeError, OSError):
+    forget_session()
     raise
   except Exception as exc:  # eccezioni di Classeviva.py (password errata, errori HTTP...): mai le credenziali nel messaggio
+    forget_session()
     raise RuntimeError(f"ClasseViva ha rifiutato la richiesta ({exc.__class__.__name__})") from exc
-  if not isinstance(board, list) or not all(isinstance(entry, Mapping) for entry in board):
-    raise RuntimeError("La risposta della bacheca ClasseViva non ha il formato atteso")
+  _session["user"] = user
   return user, [dict(entry) for entry in board]
 
 

@@ -9,7 +9,8 @@ dei cartelloni e aggiorna data/dati-bacheca/data.json (ocr_changes).
 
 Configurazione tramite ambiente/.env:
 ``CLASSVIVA_USERNAME``, ``CLASSVIVA_PASSWORD``,
-``BACHECA_FETCH_INTERVAL_SECONDS`` (default 900) e ``BACHECA_OCR_ENABLED`` (default true);
+``BACHECA_FETCH_INTERVAL_SECONDS`` (default 900), ``BACHECA_OCR_ENABLED`` (default true) e la fascia oraria in cui
+si chiama ClasseViva, ``BACHECA_FETCH_START`` / ``BACHECA_FETCH_END`` (default 06:30 e 21:00, ora di ``TIMEZONE``);
 per l'OCR vedi le variabili in ocr_changes.py.
 """
 from __future__ import annotations
@@ -18,7 +19,9 @@ import asyncio
 import logging
 import os
 import signal
+from datetime import datetime, time
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from . import fetch_bacheca, ocr_changes
 
@@ -40,6 +43,28 @@ def _positive_seconds(name: str, default: int) -> int:
   if value < 1:
     raise ValueError(f"{name} deve essere maggiore di zero")
   return value
+
+
+def _clock(name: str, default: str) -> time:
+  raw = os.getenv(name, default).strip()
+  try:
+    hours, minutes = raw.split(":")
+    return time(int(hours), int(minutes))
+  except ValueError as exc:
+    raise ValueError(f"{name} deve essere un orario HH:MM") from exc
+
+
+def active(now: time, start: time, end: time) -> bool:
+  """Dentro la fascia [start, end). start == end: sempre; start > end: la fascia passa la mezzanotte."""
+  if start == end:
+    return True
+  if start < end:
+    return start <= now < end
+  return now >= start or now < end
+
+
+def _now() -> time:
+  return datetime.now(ZoneInfo(os.getenv("TIMEZONE", "Europe/Rome"))).time()
 
 
 def _stop_event() -> asyncio.Event:
@@ -91,21 +116,54 @@ async def _cycle(args: list[str], with_ocr: bool) -> None:
       log.error("Aggiornamento delle variazioni terminato con codice %s", code)
 
 
+class Window:
+  """Fascia oraria in cui il worker chiama ClasseViva: fuori nessuna richiesta (di notte le comunicazioni sono rare,
+  e ogni giro è un accesso in più dall'IP del server). Le comunicazioni pubblicate di notte arrivano al primo giro
+  della mattina."""
+
+  def __init__(self, start: time, end: time):
+    self.start, self.end = start, end
+    self.paused = False
+
+  def allows(self, now: time) -> bool:
+    if active(now, self.start, self.end):
+      if self.paused:
+        log.info("Dentro la fascia %s-%s: riprendo a leggere la bacheca", self._fmt(self.start), self._fmt(self.end))
+      self.paused = False
+      return True
+    if not self.paused:
+      log.info("Fuori dalla fascia %s-%s: nessuna richiesta a ClasseViva fino alle %s",
+               self._fmt(self.start), self._fmt(self.end), self._fmt(self.start))
+      fetch_bacheca.forget_session()  # domattina un login nuovo
+    self.paused = True
+    return False
+
+  @staticmethod
+  def _fmt(value: time) -> str:
+    return value.strftime("%H:%M")
+
+
+async def scheduled_cycle(args: list[str], with_ocr: bool, window: Window) -> None:
+  if window.allows(_now()):
+    await cycle(args, with_ocr)
+
+
 async def run() -> None:
   interval = _positive_seconds("BACHECA_FETCH_INTERVAL_SECONDS", 15 * 60)
+  window = Window(_clock("BACHECA_FETCH_START", "06:30"), _clock("BACHECA_FETCH_END", "21:00"))
   stop = _stop_event()
   args = _fetch_args()
   with_ocr = _enabled("BACHECA_OCR_ENABLED")
 
   if _enabled("BACHECA_FETCH_RUN_ON_START"):
-    await cycle(args, with_ocr)
+    await scheduled_cycle(args, with_ocr, window)
 
   while True:
     try:
       await asyncio.wait_for(stop.wait(), timeout=interval)
       return
     except asyncio.TimeoutError:
-      await cycle(args, with_ocr)
+      await scheduled_cycle(args, with_ocr, window)
 
 
 def main() -> int:

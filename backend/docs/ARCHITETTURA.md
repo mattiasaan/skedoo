@@ -92,7 +92,7 @@ flowchart LR
 | Componente | Comando | Ruolo |
 |---|---|---|
 | **api** | `uvicorn app.main:app --workers 1` | tutti gli endpoint HTTP; nel suo processo gira anche il task periodico delle notifiche push |
-| **worker** | `python -m scripts.bacheca_fetch.run_periodic` | ogni 15 minuti: scarica la bacheca con un account ClasseViva dedicato, manda le immagini dei cartelloni all'OCR, scrive il file delle variazioni |
+| **worker** | `python -m scripts.bacheca_fetch.run_periodic` | ogni 15 minuti, tra le 6:30 e le 21: scarica la bacheca con un account ClasseViva dedicato, manda le immagini dei cartelloni all'OCR, scrive il file delle variazioni |
 | **db** | `postgres:16-alpine` | orari delle classi e iscrizioni push; nessun dato degli studenti |
 | **ocr-gemini** | `helper/OCR/V5-Gemini/service.py` (in rete anche col nome `ocr`) | legge un'immagine e restituisce un JSON strutturato con un'affidabilità per ogni voce |
 
@@ -573,6 +573,16 @@ Esegue un giro all'avvio (disattivabile con `BACHECA_FETCH_RUN_ON_START=false`),
 SIGTERM ferma il processo anche durante una lettura lunga. Un'eccezione inattesa viene registrata e il giro successivo
 riparte: un processo periodico non deve morire per un errore singolo.
 
+Per non dare ad Akamai un accesso in più dall'IP del server a ogni giro:
+
+- **fascia oraria**: i giri chiamano ClasseViva solo tra `BACHECA_FETCH_START` e `BACHECA_FETCH_END` (06:30 e 21:00,
+  `Window` in run_periodic.py). Le comunicazioni pubblicate di notte arrivano al primo giro della mattina, che coincide
+  con la fine del silenzio delle notifiche push (06:30);
+- **una sessione per più giri**: `fetch_board` tiene l'`Utente` dell'account di servizio tra un giro e l'altro (prima
+  ogni giro faceva un login, 96 al giorno). Classeviva.py rifà il login dopo 90 minuti; se ClasseViva chiude la sessione
+  prima (401/403) si rifà il login una volta nello stesso giro. Dopo un errore, e all'inizio della notte, la sessione si
+  dimentica e il giro dopo parte da un login nuovo.
+
 ---
 
 ## 10. Notifiche push
@@ -667,7 +677,7 @@ Tutte le impostazioni sono in `Settings` ([config.py](../app/config.py)), lette 
 | Verso ClasseViva | `UPSTREAM_RATE_PER_SECOND`, `UPSTREAM_BURST`, `UPSTREAM_MAX_CONCURRENT`, `UPSTREAM_LOGINS_PER_MINUTE`, `UPSTREAM_MAX_WAIT_SECONDS` | 5, 15, 6, 30, 8 |
 | Varie | `TIMEZONE` | `Europe/Rome` |
 | Push | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `PUSH_CHECK_SECONDS`, `PUSH_QUIET_START`, `PUSH_QUIET_END` | spente, 60, 22:00, 06:30 |
-| Worker | `CLASSVIVA_USERNAME`, `CLASSVIVA_PASSWORD`, `BACHECA_FETCH_INTERVAL_SECONDS`, `BACHECA_OCR_ENABLED`, `BACHECA_OCR_MIN_AFFIDABILITA`, `OCR_URL`, `OCR_TOKEN`, `OCR_TIMEOUT_SECONDS` | —, —, 900, true, `alta`, —, —, 1800 |
+| Worker | `CLASSVIVA_USERNAME`, `CLASSVIVA_PASSWORD`, `BACHECA_FETCH_INTERVAL_SECONDS`, `BACHECA_FETCH_START`, `BACHECA_FETCH_END`, `BACHECA_OCR_ENABLED`, `BACHECA_OCR_MIN_AFFIDABILITA`, `OCR_URL`, `OCR_TOKEN`, `OCR_TIMEOUT_SECONDS` | —, —, 900, 06:30, 21:00, true, `alta`, —, —, 1800 |
 
 Le variabili del worker non fanno parte di `Settings`: gli script le leggono da `.env` + ambiente per conto loro, così
 il worker funziona senza le impostazioni obbligatorie dell'API (non ha `JWT_SECRET` né database).
@@ -797,7 +807,7 @@ progetto cresce.
 9. **Login a ClasseViva ogni 90 minuti.** Classeviva.py considera scaduta una sessione dopo
    `TEMPO_CONNESSIONE` (5400 s) e rifà il login anche se ClasseViva la terrebbe buona: per ogni utente attivo è un login
    (3 richieste) ogni ora e mezza. Prima di cambiarlo va misurata la durata vera delle sessioni ClasseViva.
-10. **Il worker della bacheca rifà il login a ogni giro** (ogni 15 minuti, circa 96 al giorno
-    dall'account di servizio): tenere la sessione tra un giro e l'altro li ridurrebbe.
+10. **Il worker non legge la bacheca tra le 21 e le 6:30.** Una variazione pubblicata la sera tardi per il giorno dopo
+    arriva al primo giro della mattina (le notifiche push, comunque, di notte sono in silenzio fino alle 6:30).
 11. **I limiti verso ClasseViva sono stime.** Akamai non pubblica le sue soglie: i valori di
     `UPSTREAM_*` sono prudenti e vanno tarati con la riga `ClasseViva: ...` dei log (deploy/DEBUG.md).
