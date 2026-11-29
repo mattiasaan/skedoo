@@ -89,9 +89,10 @@ CLEAN = {"assenze": without_absence_reasons, "assenze_da_a": without_absence_rea
 # 12 ore: è quanto promette l'informativa); passato il fresco si usa solo se ClasseViva non risponde.
 FRESH_SECONDS = {
   "voti": 5 * 60,
-  "agenda_da_a": 5 * 60,
-  "bacheca": 5 * 60,
-  "lezioni_giorno": 5 * 60,  # oggi il registro si riempie durante le lezioni; i giorni passati: PAST_LESSONS_SECONDS
+  # quello che la Home del Galilei chiede a ogni apertura: 15 minuti coprono chi la riapre tra un'ora e l'altra
+  "agenda_da_a": 15 * 60,
+  "bacheca": 15 * 60,
+  "lezioni_giorno": 15 * 60,  # oggi il registro si riempie durante le lezioni; i giorni passati: PAST_LESSONS_SECONDS
   "assenze": 10 * 60,
   "assenze_da_a": 10 * 60,
   "didattica": 30 * 60,

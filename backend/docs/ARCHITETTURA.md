@@ -343,9 +343,9 @@ async CvSession.call(method, *args)
   invece vanno in parallelo;
 - **cache per utente** (`ResponseCache`), con chiave `(utente, metodo, argomenti)`: i dispositivi dello stesso account
   la condividono, e una risposta già in cache non fa nemmeno partire il login a ClasseViva del secondo dispositivo. La
-  durata dipende dal dato (`FRESH_SECONDS`): 5 minuti per voti, agenda, bacheca e registro di oggi, 10 per le assenze,
-  30 per didattica, testo delle comunicazioni, carta e registro dei giorni passati, 12 ore per materie e docenti. Ogni
-  risposta resta in memoria al massimo `CACHE_STALE_SECONDS` (30 minuti; materie 12 ore): passato il fresco si
+  durata dipende dal dato (`FRESH_SECONDS`): 5 minuti per i voti, 10 per le assenze, 15 per agenda, bacheca e registro
+  di oggi (quello che la Home chiede a ogni apertura), 30 per didattica, testo delle comunicazioni, carta e registro
+  dei giorni passati, 12 ore per materie e docenti. Ogni risposta resta in memoria al massimo `CACHE_STALE_SECONDS` (30 minuti; materie 12 ore): passato il fresco si
   restituisce solo se ClasseViva non risponde (interruttore aperto, `classeviva_unavailable`, `busy`,
   `classeviva_error`), mai per parametri sbagliati o password cambiata. Due richieste uguali nello stesso momento ne
   fanno partire una sola (un `asyncio.Lock` per chiave);
