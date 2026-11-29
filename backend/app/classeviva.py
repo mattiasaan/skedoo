@@ -1,7 +1,8 @@
 """Sessioni ClasseViva.
 
 Classeviva.py ha metodi `async` ma usa `requests` (sincrono): chiamati direttamente bloccherebbero FastAPI.
-Qui ogni chiamata gira in un thread, con un lock per sessione e una piccola cache.
+Qui ogni chiamata gira in un thread, con un lock per sessione; le risposte stanno in una cache per utente
+(`ResponseCache`) e ogni richiesta HTTP passa dai limiti globali di app/upstream.py.
 
 Ogni login crea una sessione con un `sid` (scritto nel JWT). Le sessioni stanno solo in memoria e se il server
 si riavvia spariscono: il frontend riceve 401 `session_expired` e rifà il login.
@@ -20,7 +21,9 @@ import secrets
 import threading
 import time
 from contextlib import contextmanager
+from datetime import datetime
 from typing import NamedTuple
+from zoneinfo import ZoneInfo
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -80,6 +83,101 @@ def without_absence_reasons(raw):
 CLEAN = {"assenze": without_absence_reasons, "assenze_da_a": without_absence_reasons}
 
 
+# ---------- cache delle risposte ----------
+# Per quanti secondi una risposta è "fresca": intanto si riusa senza chiedere niente a ClasseViva. I metodi non
+# elencati usano CACHE_TTL_SECONDS. Ogni risposta resta in memoria al massimo `retention_seconds` (30 minuti, le materie
+# 12 ore: è quanto promette l'informativa); passato il fresco si usa solo se ClasseViva non risponde.
+FRESH_SECONDS = {
+  "voti": 5 * 60,
+  "agenda_da_a": 5 * 60,
+  "bacheca": 5 * 60,
+  "lezioni_giorno": 5 * 60,  # oggi il registro si riempie durante le lezioni; i giorni passati: PAST_LESSONS_SECONDS
+  "assenze": 10 * 60,
+  "assenze_da_a": 10 * 60,
+  "didattica": 30 * 60,
+  "bacheca_leggi": 30 * 60,  # il testo di una comunicazione non cambia
+  "carta": 30 * 60,
+  "materie": 12 * 3600,  # materie con i docenti: cambiano di rado, e /grades le chiede ogni volta
+}
+PAST_LESSONS_SECONDS = 30 * 60
+# errori per cui si restituisce la copia vecchia (ClasseViva non risponde); mai per parametri sbagliati o password
+STALE_OK = {"classeviva_error", "classeviva_unavailable", "busy"}
+
+
+def fresh_seconds(method: str, args: tuple) -> float:
+  if method == "lezioni_giorno" and args:
+    today = datetime.now(ZoneInfo(get_settings().timezone)).date().isoformat()
+    if str(args[0]) < today:
+      return PAST_LESSONS_SECONDS
+  return FRESH_SECONDS.get(method, get_settings().cache_ttl_seconds)
+
+
+def retention_seconds(method: str, args: tuple) -> float:
+  return max(fresh_seconds(method, args), get_settings().cache_stale_seconds)
+
+
+class ResponseCache:
+  """Risposte di ClasseViva per UTENTE, non per dispositivo: i dispositivi dello stesso account le condividono, e una
+  risposta già in cache non fa nemmeno partire il login a ClasseViva del secondo dispositivo. Due richieste uguali
+  nello stesso momento ne fanno partire una sola. Solo in memoria, nel processo dell'API."""
+
+  def __init__(self):
+    self._entries: dict[tuple, tuple[float, object]] = {}  # (utente, metodo, argomenti) -> (istante, risposta)
+    self._locks: dict[tuple, asyncio.Lock] = {}
+    self._mutex = threading.Lock()  # il logout arriva anche dai thread degli endpoint sincroni
+
+  def _entry(self, key: tuple, max_age: float) -> tuple[float, object] | None:
+    with self._mutex:
+      hit = self._entries.get(key)
+    return hit if hit is not None and time.monotonic() - hit[0] < max_age else None
+
+  async def get(self, user: str, method: str, args: tuple, fetch):
+    """La risposta di `method(*args)` per `user`: dalla cache se è fresca, altrimenti `await fetch()`."""
+    key = (user.lower(), method, args)
+    stats = upstream.gate.stats
+    if (hit := self._entry(key, fresh_seconds(method, args))) is not None:
+      stats.add("cache_usata")
+      return hit[1]
+    lock = self._locks.setdefault(key, asyncio.Lock())
+    async with lock:  # chi arriva mentre la stessa richiesta è in corso aspetta e usa la sua risposta
+      if (hit := self._entry(key, fresh_seconds(method, args))) is not None:
+        stats.add("cache_usata")
+        return hit[1]
+      old = self._entry(key, retention_seconds(method, args))
+      if old is not None and upstream.gate.breaker.is_open():  # ClasseViva in pausa: non serve nemmeno provare
+        stats.add("cache_vecchia")
+        return old[1]
+      try:
+        value = await fetch()
+      except AppError as e:
+        if old is not None and e.code in STALE_OK:
+          stats.add("cache_vecchia")
+          return old[1]
+        raise
+      stats.add("cache_mancante")
+      with self._mutex:
+        self._entries[key] = (time.monotonic(), value)
+      return value
+
+  def prune(self, users: set[str]) -> None:
+    """Toglie le risposte oltre la conservazione e quelle di chi non ha più sessioni (`users`, in minuscolo)."""
+    now = time.monotonic()
+    with self._mutex:
+      self._entries = {k: v for k, v in self._entries.items()
+                       if k[0] in users and now - v[0] < retention_seconds(k[1], k[2])}
+    self._locks = {k: lock for k, lock in self._locks.items() if lock.locked()}
+
+  def drop_user(self, user: str) -> None:
+    user = user.lower()
+    with self._mutex:
+      self._entries = {k: v for k, v in self._entries.items() if k[0] != user}
+
+  def clear(self) -> None:
+    with self._mutex:
+      self._entries.clear()
+    self._locks.clear()
+
+
 _ACCOUNT_TYPES = {"S": "studente", "G": "genitore"}
 
 
@@ -107,7 +205,6 @@ class CvSession:
     self.utente = utente
     self.last_used = time.monotonic()
     self._lock = threading.Lock()
-    self._cache: dict[tuple, tuple[float, object]] = {}
     self._school: dict | None = None
     self._card_profile: dict = {}
     self._sealed: bytes | None = None  # nonce + password cifrata
@@ -170,13 +267,11 @@ class CvSession:
       return Connection(str(self.utente._id), dict(http.headers), http.cookies.copy())
 
   async def call(self, method: str, *args, key: bytes | None = None):
-    """Chiama un metodo di Utente (es. call("voti", "26")), con cache per `cache_ttl_seconds`."""
-    now = self.last_used = time.monotonic()
-    ttl = get_settings().cache_ttl_seconds
-    cache_key = (method, args)
-    hit = self._cache.get(cache_key)
-    if hit and now - hit[0] < ttl:
-      return hit[1]
+    """Chiama un metodo di Utente (es. call("voti", "26")) passando dalla cache dell'utente (`store.cache`)."""
+    self.last_used = time.monotonic()
+    return await store.cache.get(self.username, method, args, lambda: self._fetch(method, args, key))
+
+  async def _fetch(self, method: str, args: tuple, key: bytes | None):
     try:
       async with upstream.slot():
         result = await asyncio.to_thread(self._run, method, args, key)
@@ -184,16 +279,7 @@ class CvSession:
       raise
     except Exception as e:
       raise self._error(e) from e
-    if method in CLEAN:
-      result = CLEAN[method](result)
-    # la sessione può vivere giorni: si tengono solo le risposte ancora valide (es. tanti intervalli di agenda)
-    self.drop_expired(now, ttl)
-    self._cache[cache_key] = (time.monotonic(), result)
-    return result
-
-  def drop_expired(self, now: float, ttl: float) -> None:
-    """Toglie dalla memoria le risposte di ClasseViva più vecchie di `ttl` secondi."""
-    self._cache = {k: v for k, v in self._cache.items() if now - v[0] < ttl}
+    return CLEAN[method](result) if method in CLEAN else result  # pulita prima di entrare in cache
 
   async def connection(self, *, key: bytes | None = None, relogin: bool = False) -> Connection:
     """Login su ClasseViva se serve, poi id studente, header e cookie per una richiesta fatta da noi.
@@ -283,6 +369,7 @@ class SessionStore:
   def __init__(self):
     self._sessions: dict[str, CvSession] = {}
     self._lock = threading.Lock()
+    self.cache = ResponseCache()
 
   async def login(self, username: str, password: str) -> tuple[CvSession, bytes]:
     """Restituisce la sessione e la chiave della password cifrata: la chiave va nel JWT e NON va conservata."""
@@ -296,7 +383,6 @@ class SessionStore:
     session = CvSession(username, utente)
     key = session.seal(password)
     await session.load_school(key)
-    self.prune()
     with self._lock:
       # ogni sessione tiene in memoria un client ClasseViva: login ripetuti non devono poterle accumulare senza fine
       same_user = sorted((s for s in self._sessions.values() if s.username.lower() == username.lower()),
@@ -304,6 +390,7 @@ class SessionStore:
       for old in same_user[:max(0, len(same_user) - MAX_SESSIONS_PER_USER + 1)]:
         del self._sessions[old.sid]
       self._sessions[session.sid] = session
+    self.prune()  # dopo l'aggiunta, così resta in cache quanto appena letto per questo utente (la carta)
     return session, key
 
   def get(self, sid: str, username: str) -> CvSession:
@@ -316,19 +403,23 @@ class SessionStore:
 
   def prune(self) -> None:
     """Mantiene vere le durate dell'informativa: le sessioni inattive da più di JWT_TTL_HOURS spariscono dalla memoria
-    (con la loro password cifrata) e nelle altre le risposte di ClasseViva non restano oltre CACHE_TTL_SECONDS.
-    Gira a ogni login e ogni JANITOR_SECONDS (main.py), anche se nessuno usa l'app."""
+    (con la loro password cifrata) e le risposte di ClasseViva non restano oltre la loro conservazione
+    (`retention_seconds`), né dopo l'ultima sessione dell'utente. Gira a ogni login e ogni JANITOR_SECONDS (main.py),
+    anche se nessuno usa l'app."""
     s = get_settings()
     now = time.monotonic()
     with self._lock:
       self._sessions = {k: v for k, v in self._sessions.items() if now - v.last_used < s.jwt_ttl_hours * 3600}
-      alive = list(self._sessions.values())
-    for session in alive:
-      session.drop_expired(now, s.cache_ttl_seconds)
+      users = {v.username.lower() for v in self._sessions.values()}
+    self.cache.prune(users)
 
   def logout(self, sid: str) -> None:
+    """Chiude una sessione; se era l'ultima dell'utente, via anche le sue risposte in cache."""
     with self._lock:
-      self._sessions.pop(sid, None)
+      session = self._sessions.pop(sid, None)
+      last = session is not None and all(s.username.lower() != session.username.lower() for s in self._sessions.values())
+    if last:
+      self.cache.drop_user(session.username)
 
 
 store = SessionStore()

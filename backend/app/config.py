@@ -49,7 +49,10 @@ class Settings(BaseSettings):
   upstream_logins_per_minute: int = Field(30, ge=1)  # login a ClasseViva al minuto, per tutto il server
   upstream_max_wait_seconds: float = Field(8, gt=0)  # attesa massima in coda, poi 503 "busy"
 
-  cache_ttl_seconds: int = 60  # per quanto si riusa una risposta di ClasseViva (per utente)
+  # --- cache delle risposte di ClasseViva, per utente (app/classeviva.py) ---
+  # L'informativa promette al massimo 30 minuti (l'elenco delle materie fino a 12 ore): se li cambi, aggiornala.
+  cache_ttl_seconds: int = 300  # risposta "fresca" per i metodi senza una durata propria (FRESH_SECONDS)
+  cache_stale_seconds: int = 1800  # conservazione: oltre il fresco si usa solo se ClasseViva non risponde
   timezone: str = "Europe/Rome"
 
   # --- notifiche push (Web Push con VAPID): spente finché mancano le chiavi o DATABASE_URL ---

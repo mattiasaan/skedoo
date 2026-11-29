@@ -150,6 +150,7 @@ def client(monkeypatch, settings, data_dir):
   monkeypatch.setattr(settings, "data_dir", data_dir)
   FakeUtente.calls, FakeUtente.fail, FakeUtente.no_subjects = [], False, False
   classeviva.store._sessions.clear()
+  classeviva.store.cache.clear()
   upstream.reset()
   limiter.clear()
   get_store.cache_clear()

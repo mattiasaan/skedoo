@@ -18,7 +18,7 @@ ALTRA = {"codice": "RMPS000000", "nome": "LICEO SCIENTIFICO", "dedica": "A. RIGH
 def test_absence_reason_is_never_returned_nor_cached(client, auth):
   r = client.get("/assenze", headers=auth).json()
   assert all("motivo" not in event for event in r["eventi"])
-  cached = [value for session in store._sessions.values() for _, value in session._cache.values()]
+  cached = [value for _, value in store.cache._entries.values()]
   assert cached and "Salute" not in repr(cached)  # il motivo non resta neanche in memoria
 
 
@@ -34,15 +34,29 @@ def test_failed_login_logs_a_pseudonym_not_the_username(client, caplog):
 def test_prune_drops_old_sessions_and_old_cache(client, settings, monkeypatch):
   auth = login(client, "S1X")
   client.get("/grades", headers=auth)
-  session = next(iter(store._sessions.values()))
-  assert session._cache
+
+  def cached():
+    return {method for _, method, _ in store.cache._entries}
+  assert {"voti", "materie"} <= cached()
   real = time.monotonic
-  monkeypatch.setattr(classeviva.time, "monotonic", lambda: real() + settings.cache_ttl_seconds + 1)
+  monkeypatch.setattr(classeviva.time, "monotonic", lambda: real() + settings.cache_stale_seconds + 1)
   store.prune()
-  assert store._sessions and not session._cache  # sessione viva, risposte vecchie scartate
+  assert store._sessions and cached() == {"materie"}  # sessione viva; voti al massimo 30 minuti, materie 12 ore
+  monkeypatch.setattr(classeviva.time, "monotonic", lambda: real() + classeviva.FRESH_SECONDS["materie"] + 1)
+  store.prune()
+  assert store._sessions and not cached()
   monkeypatch.setattr(classeviva.time, "monotonic", lambda: real() + settings.jwt_ttl_hours * 3600 + 1)
   store.prune()
   assert not store._sessions  # inattiva oltre JWT_TTL_HOURS: via, con la password cifrata
+
+
+def test_cache_goes_away_with_the_last_session_of_the_user(client):
+  phone, laptop = login(client, "S1X"), login(client, "S1X")
+  client.get("/grades", headers=phone)
+  client.post("/auth/logout", headers=phone)
+  assert store.cache._entries  # il portatile è ancora collegato
+  client.post("/auth/logout", headers=laptop)
+  assert not store.cache._entries
 
 
 # ---------- dati di una sola scuola ----------
