@@ -41,7 +41,10 @@ def test_prune_drops_old_sessions_and_old_cache(client, settings, monkeypatch):
   real = time.monotonic
   monkeypatch.setattr(classeviva.time, "monotonic", lambda: real() + settings.cache_stale_seconds + 1)
   store.prune()
-  assert store._sessions and cached() == {"materie"}  # sessione viva; voti al massimo 30 minuti, materie 12 ore
+  assert store._sessions and cached() == {"voti", "materie"}  # sessione viva; i voti restano fino a 6 ore...
+  monkeypatch.setattr(classeviva.time, "monotonic", lambda: real() + classeviva.RETENTION_SECONDS["voti"] + 1)
+  store.prune()
+  assert store._sessions and cached() == {"materie"}  # ...le materie fino a 12
   monkeypatch.setattr(classeviva.time, "monotonic", lambda: real() + classeviva.FRESH_SECONDS["materie"] + 1)
   store.prune()
   assert store._sessions and not cached()

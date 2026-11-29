@@ -61,6 +61,7 @@ Una riga tipica: `ClasseViva: 4xx=2 cache_mancante=40 cache_usata=95 login=12 ok
 | `sessioni_lunghe_ok` | chiamate fatte con una sessione di più di 90 minuti: ognuna è un login risparmiato (o più) |
 | `sessioni_scadute` | sessioni che ClasseViva aveva già chiuso: si è rifatto il login e riprovato una volta |
 | `cache_usata`, `cache_vecchia`, `cache_mancante` | risposte dalla cache, dalla copia vecchia (ClasseViva non rispondeva), da ClasseViva |
+| `voti_invariati`, `voti_cambiati` | con l'overview attivo: voti dell'anno dalla cache perché l'overview non vede cambiamenti / richiesti di nuovo perché li vede |
 
 Se compare `in pausa ancora N s (...)` l'API non sta chiamando ClasseViva: le app mostrano i dati in cache o
 "ClasseViva non risponde". La pausa finisce da sola.
@@ -86,19 +87,23 @@ docker compose logs --since 7d api | grep "chiusa da ClasseViva dopo" | grep -o 
 - tante righe "tenuta oltre i 90 della libreria" con pochi minuti in più di 90: le sessioni durano poco, e ogni
   tentativo a vuoto costa una richiesta: meglio `CLASSEVIVA_SESSION_MAX_MINUTES=90` (come la libreria).
 
-### Overview (agenda e lezioni in una richiesta)
+### Overview (agenda, lezioni, voti e assenze recenti in una richiesta)
 
-`CLASSEVIVA_OVERVIEW=true` fa leggere insieme l'agenda dei prossimi 30 giorni e le lezioni di oggi (una richiesta
-invece di due a ogni apertura della Home). È spento finché non si verifica, con un account vero, che l'overview di
-ClasseViva contenga le stesse voci. Sul tuo computer, dalla cartella `backend`:
+`CLASSEVIVA_OVERVIEW=true` fa leggere con una richiesta sola, dagli ultimi 30 giorni ai prossimi 30: l'agenda (Home,
+Compiti, materia e i giorni passati dell'Agenda), le lezioni di oggi e le assenze degli ultimi 30 giorni (Profilo e
+Home). Serve anche a capire se ci sono voti nuovi: finché non ce ne sono, la pagina Voti non richiede la lista
+dell'anno (al massimo ogni 6 ore sì). È spento finché non si verifica, con un account vero, che l'overview di ClasseViva
+contenga le stesse voci. Sul tuo computer, dalla cartella `backend`:
 
 ```bash
 python -m scripts.check_overview --username S1234567X     # chiede la password; stampa solo conteggi e id
 ```
 
-Se dice "Tutto uguale" in più giorni di scuola (meglio nel pomeriggio, con compiti in agenda), metti
+Se dice "Tutto uguale" in più giorni di scuola (meglio nel pomeriggio, con compiti in agenda e lezioni firmate), metti
 `CLASSEVIVA_OVERVIEW=true` in `.env` e applica con `docker compose up -d` la sera. Se in produzione l'overview risponde
 in modo inatteso, il log dice "Overview di ClasseViva non utilizzabile" e per un'ora si torna alle richieste separate.
+Se `voti_cambiati` è sempre vicino a `voti_invariati` (o più alto), l'overview scrive qualche campo dei voti in modo
+diverso dalla lista: rilancia lo script e guarda quale.
 
 ## Notifiche push
 

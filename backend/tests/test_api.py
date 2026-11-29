@@ -383,8 +383,20 @@ def test_old_answer_when_classeviva_does_not_answer(client, auth, settings, monk
   FakeUtente.fail = True
   r = client.get("/grades", headers=auth)
   assert r.status_code == 200 and r.json() == fresh  # la copia di qualche minuto fa, senza avviso
+  later(monkeypatch, classeviva.RETENTION_SECONDS["voti"] + 1)
+  assert client.get("/grades", headers=auth).status_code == 502  # oltre la conservazione (voti: 6 ore): errore
+
+
+def test_old_answer_only_within_30_minutes_for_the_other_data(client, auth, settings, monkeypatch):
+  fresh = client.get("/assenze", headers=auth).json()
+  later(monkeypatch, classeviva.FRESH_SECONDS["assenze"] + 1)
+
+  async def broken(self):
+    raise eccezioni.ErroreHTTP("boom")
+  monkeypatch.setattr(FakeUtente, "assenze", broken)
+  assert client.get("/assenze", headers=auth).json() == fresh
   later(monkeypatch, settings.cache_stale_seconds + 1)
-  assert client.get("/grades", headers=auth).status_code == 502  # oltre la conservazione: errore
+  assert client.get("/assenze", headers=auth).status_code == 502
 
 
 def test_no_old_answer_for_errors_that_are_not_classeviva_down(client, auth, monkeypatch):
@@ -421,7 +433,8 @@ def test_same_request_at_the_same_time_goes_out_once(client, auth):
 def test_freshness_and_retention_depend_on_the_data():
   assert classeviva.fresh_seconds("lezioni_giorno", ("2020-01-01",)) == classeviva.PAST_LESSONS_SECONDS  # passato
   assert classeviva.fresh_seconds("lezioni_giorno", ("2999-01-01",)) == classeviva.FRESH_SECONDS["lezioni_giorno"]
-  assert classeviva.retention_seconds("voti", ()) == 1800  # l'informativa: al massimo 30 minuti...
+  assert classeviva.retention_seconds("assenze", ()) == 1800  # l'informativa: al massimo 30 minuti...
+  assert classeviva.retention_seconds("voti", ("26",)) == 6 * 3600  # ...i voti 6 ore...
   assert classeviva.retention_seconds("materie", ()) == 12 * 3600  # ...l'elenco delle materie 12 ore
 
 

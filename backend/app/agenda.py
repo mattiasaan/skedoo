@@ -65,7 +65,7 @@ async def get_agenda(
   da = da or datetime.now(ZoneInfo(get_settings().timezone)).date()
   a = a or da + timedelta(days=13)
   check_date_range(da, a)
-  raw = await overview.agenda(session, da, a)  # i prossimi giorni insieme alle lezioni di oggi, se attivo
+  raw = await overview.agenda(session, da, a)  # dentro gli ultimi e i prossimi 30 giorni, con l'overview attivo
   if raw is None:
     raw = await session.call("agenda_da_a", da.isoformat(), a.isoformat())
   return build_agenda(raw)

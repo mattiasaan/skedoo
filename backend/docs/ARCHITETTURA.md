@@ -5,7 +5,7 @@ ClasseViva, la pipeline bacheca → OCR → variazioni, le notifiche push, la si
 anche **le scelte strutturali** fatte e cosa costano. Il riferimento rapido degli endpoint e dei formati di risposta
 resta [README.md](README.md); lo schema del database è in [db-schema.md](db-schema.md).
 
-Stato al 29/11/2026 (API `0.3.0`): 247 test, tutti verdi.
+Stato al 29/11/2026 (API `0.3.0`): 259 test, tutti verdi.
 
 ---
 
@@ -345,8 +345,9 @@ async CvSession.call(method, *args)
   la condividono, e una risposta già in cache non fa nemmeno partire il login a ClasseViva del secondo dispositivo. La
   durata dipende dal dato (`FRESH_SECONDS`): 5 minuti per i voti, 10 per le assenze, 15 per agenda, bacheca e registro
   di oggi (quello che la Home chiede a ogni apertura), 30 per didattica, testo delle comunicazioni, carta e registro
-  dei giorni passati, 12 ore per materie e docenti. Ogni risposta resta in memoria al massimo `CACHE_STALE_SECONDS` (30 minuti; materie 12 ore): passato il fresco si
-  restituisce solo se ClasseViva non risponde (interruttore aperto, `classeviva_unavailable`, `busy`,
+  dei giorni passati, 12 ore per materie e docenti. Ogni risposta resta in memoria al massimo `CACHE_STALE_SECONDS` (30
+  minuti; voti 6 ore, `RETENTION_SECONDS`; materie 12 ore): passato il fresco si restituisce solo se ClasseViva non
+  risponde, e i voti anche finché l'overview non li vede cambiati (sotto) (interruttore aperto, `classeviva_unavailable`, `busy`,
   `classeviva_error`), mai per parametri sbagliati o password cambiata. Due richieste uguali nello stesso momento ne
   fanno partire una sola (un `asyncio.Lock` per chiave);
 - **nuovo tentativo solo per una sessione scaduta**: se ClasseViva risponde 401 o 403 si azzera `utente.inizio` (che fa
@@ -361,25 +362,48 @@ async CvSession.call(method, *args)
   log ("chiusa da ClasseViva dopo N minuti") per tarare il massimo. I download non usano sessioni lunghe: se ClasseViva
   le ha chiuse e risponde con una pagina HTML, quella pagina non si distingue da un file.
 
-### Agenda e lezioni in una richiesta ([overview.py](../app/overview.py))
+### Agenda, lezioni, voti e assenze recenti in una richiesta ([overview.py](../app/overview.py))
 
-Aprendo la Home il frontend chiede insieme l'agenda dei prossimi 30 giorni (lo stesso intervallo di Compiti e della
-pagina della materia: `UPCOMING_WINDOW_DAYS` in `frontend/src/lib/agenda.js`) e le lezioni di oggi. L'endpoint
-"overview" di ClasseViva (`panoramica_da_a`) restituisce entrambe per un intervallo. Con `CLASSEVIVA_OVERVIEW=true`:
+L'endpoint "overview" di ClasseViva (`panoramica_da_a`) restituisce per un intervallo agenda, lezioni firmate, voti,
+eventi (assenze, ritardi, uscite) e note disciplinari. Con `CLASSEVIVA_OVERVIEW=true` si chiede per una **finestra**
+che va dagli ultimi 30 giorni (`PAST_DAYS`, non prima del 1° settembre) ai prossimi 30 (`WINDOW_DAYS`); la risposta,
+nella cache per utente, serve:
 
-- `GET /agenda` con esattamente quell'intervallo e `GET /lezioni` di oggi leggono dall'overview dei prossimi 30 giorni;
-  le due chiamate hanno la stessa chiave della cache per utente, che le unisce in una richiesta. Gli altri intervalli
-  (il mese della schermata Agenda, il registro di un giorno passato) restano le richieste di sempre;
-- dell'overview si tengono solo `agenda` e `lessons`: note disciplinari, voti ed eventi (con i motivi delle assenze)
-  si scartano appena arrivano (`keep_agenda_and_lessons` in `CLEAN`, come per i motivi delle giustificazioni);
-- se ClasseViva risponde in modo inatteso (errore, liste mancanti, lezioni senza data) si torna alle richieste separate
-  per un'ora, con un avviso nel log. Con ClasseViva non disponibile (blocco, 429, coda) invece non si prova il "piano
-  B": sarebbero richieste in più proprio quando non vanno fatte;
-- vicino alla fine dell'anno scolastico (se i 30 giorni passano il 30 giugno) non si usa.
+- `GET /agenda` per ogni intervallo dentro la finestra (le voci che toccano l'intervallo, come agendav2): i prossimi
+  30 giorni della Home, di Compiti e della pagina della materia (`UPCOMING_WINDOW_DAYS` in `frontend/src/lib/agenda.js`)
+  e i giorni passati, per esempio il mese della schermata Agenda quando ci sta dentro;
+- `GET /lezioni` di oggi;
+- `GET /assenze?da=&a=` dentro la finestra: Profilo e Home mostrano gli ultimi 30 giorni (`RECENT_DAYS` e
+  `recentRange` nel frontend, "Ultimi 30 giorni" sotto le schede). Un'assenza va giustificata entro 5 giorni di scuola
+  dal rientro, quindi anche "N da giustificare" sui 30 giorni è giusto. La pagina Presenze chiede tutto l'anno
+  (`GET /assenze`, la richiesta di sempre);
+- `GET /grades` dell'anno in corso, come **segnale di cambiamento**: la lista dei voti dell'anno resta in cache fino a
+  6 ore. A ogni `/grades`, se l'overview è più recente della lista, si confrontano i voti con la data nella finestra
+  (stessi `evtId`, stessi `GRADE_FIELDS`). Se coincidono la lista basta (contatore `voti_invariati`); se c'è un voto
+  nuovo, corretto o cancellato la lista si richiede intera (`voti_cambiati`, `refresh` della cache). I voti dell'overview
+  non si mostrano mai: `weightFactor` vi è scritto diverso (verificato con un account vero), e per questo non si
+  confronta. Dopo 6 ore la lista si richiede comunque: copre i voti inseriti con una data più vecchia della finestra e
+  le correzioni ai voti vecchi. La prima volta (nessuna lista in cache) non si chiede l'overview solo per confrontarla.
 
-È spento di default perché non sappiamo se l'overview contiene esattamente le stesse voci di agendav2:
-[scripts/check_overview.py](../scripts/check_overview.py) lo verifica con un account vero, stampando solo conteggi, id
-e nomi dei campi diversi.
+Come conseguenza un voto nuovo compare entro 15 minuti (il fresco dell'overview) invece di 5. Il resto (il registro di
+un giorno passato, un mese fuori dalla finestra, le assenze di tutto l'anno) resta com'era.
+
+- Dell'overview si tiene solo quello che serve (`overview.keep` in `CLEAN`, prima della cache): agenda della finestra,
+  lezioni di oggi, voti ed eventi senza i motivi delle giustificazioni. Note disciplinari, argomenti delle lezioni dei
+  giorni passati e il resto della risposta si scartano appena arrivano. Quanto resta in memoria per utente lo stampa
+  lo script di verifica.
+- Se ClasseViva risponde in modo inatteso (errore, liste mancanti, lezioni senza data) si torna alle richieste separate
+  per un'ora, con un avviso nel log; se mancano solo gli eventi, le assenze recenti usano la richiesta di sempre. Con
+  ClasseViva non disponibile (blocco, 429, coda) invece non si prova il "piano B": sarebbero richieste in più proprio
+  quando non vanno fatte.
+- Vicino alla fine dell'anno scolastico (se la finestra passa il 30 giugno) e d'estate non si usa.
+
+È spento di default: [scripts/check_overview.py](../scripts/check_overview.py) verifica con un account vero che
+l'overview contenga le stesse voci delle richieste di sempre (agenda dei prossimi e degli ultimi 30 giorni, registro di
+oggi, voti e assenze della finestra), stampando solo conteggi, id e nomi dei campi diversi. Prima prova, 29/11/2026, con
+l'overview dei soli prossimi 30 giorni: agenda uguale (24 voci su 24), 236 ms contro 148 dell'agenda; con l'anno intero
+voti uguali tranne `weightFactor`, assenze uguali, ma 575 ms e 667 KB in memoria per utente, da qui la finestra di 60
+giorni invece dell'anno.
 
 ### Limiti verso ClasseViva ([upstream.py](../app/upstream.py))
 

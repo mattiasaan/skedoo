@@ -12,7 +12,7 @@ app/
   security.py    JWT, rate limiter, dipendenza `current_session` usata da ogni endpoint protetto
   classeviva.py  sessioni ClasseViva (login, cache per utente, ri-login) e traduzione degli errori
   upstream.py    uscita verso ClasseViva: limiti globali, interruttore (blocco Akamai, 429, guasti), contatori
-  overview.py    agenda dei prossimi giorni + lezioni di oggi con una richiesta (CLASSEVIVA_OVERVIEW, spento)
+  overview.py    agenda, lezioni di oggi, voti e assenze recenti con una richiesta (CLASSEVIVA_OVERVIEW, spento)
   errors.py      formato errori {"code","message"}
   auth.py        POST /auth/login, GET /auth/me, POST /auth/refresh, POST /auth/logout
   schedules.py   orari (JSON o DB) + endpoint /schedules
@@ -30,7 +30,7 @@ app/
   school.py      orari, variazioni e push solo per gli utenti dell'ITT Galilei (403 `school_not_supported`)
   db.py          tabelle SQLAlchemy (classes, lessons, push_subscriptions, push_sent)
 scripts/import_schedules.py             importa i JSON nel database
-scripts/check_overview.py               confronta overview e agenda/registro con un account vero (prima di CLASSEVIVA_OVERVIEW)
+scripts/check_overview.py               confronta overview e richieste di sempre con un account vero (prima di CLASSEVIVA_OVERVIEW)
 scripts/generate_vapid.py               genera le chiavi VAPID delle notifiche push
 scripts/send_test_push.py               notifica di prova ai dispositivi di una classe
 scripts/healthcheck.py                  healthcheck del container API

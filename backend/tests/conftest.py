@@ -99,6 +99,10 @@ class FakeUtente:
     FakeUtente.calls.append(("assenze",))
     return ABSENCES
 
+  async def assenze_da_a(self, inizio, fine):
+    FakeUtente.calls.append(("assenze_da_a", inizio, fine))
+    return dated(ABSENCES, inizio, fine)
+
   async def bacheca_leggi(self, codice, id_):
     FakeUtente.calls.append(("bacheca_leggi", codice, id_))
     return {"item": {"title": "Circolare 1", "text": "Testo"}, "reply": {"interno": "non va esposto"}}
@@ -109,14 +113,29 @@ class FakeUtente:
 
   async def panoramica_da_a(self, inizio, fine):
     FakeUtente.calls.append(("panoramica", inizio, fine))
-    return {"virtualClassesAgenda": [], "lessons": LESSONS, "agenda": AGENDA, "events": ABSENCES, "grades": GRADES,
-            "notes": {"NTTE": [], "NTCL": [{"evtId": 99, "evtText": "nota disciplinare"}], "NTWN": [], "NTST": []}}
+    return overview_of(inizio, fine)
 
   async def agenda_da_a(self, inizio, fine):
     FakeUtente.calls.append(("agenda", inizio, fine))
     if inizio > "2026-12-31":
       raise eccezioni.DataFuoriGamma("fuori")
-    return AGENDA
+    return agenda_between(inizio, fine)
+
+
+# come ClasseViva: le voci di un intervallo (le date in YYYY-MM-DD)
+def dated(items, inizio, fine):
+  return [item for item in items if inizio <= item["evtDate"] <= fine]
+
+
+def agenda_between(inizio, fine):
+  return [item for item in AGENDA if inizio <= item["evtDatetimeBegin"][:10] <= fine]
+
+
+def overview_of(inizio, fine):
+  """L'overview di ClasseViva per un intervallo: con dentro anche note disciplinari e motivi delle assenze."""
+  return {"virtualClassesAgenda": [], "lessons": dated(LESSONS, inizio, fine), "agenda": agenda_between(inizio, fine),
+          "events": dated(ABSENCES, inizio, fine), "grades": dated(GRADES, inizio, fine), "homeworks": [],
+          "notes": {"NTTE": [], "NTCL": [{"evtId": 99, "evtText": "nota disciplinare"}], "NTWN": [], "NTST": []}}
 
 
 # --- dati di prova degli orari ---

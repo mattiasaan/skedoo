@@ -83,30 +83,30 @@ def without_absence_reasons(raw):
   return raw
 
 
-def keep_agenda_and_lessons(raw):
-  """Dell'overview (app/overview.py) servono solo agenda e lezioni: il resto (note disciplinari, voti, eventi con le
-  assenze e i loro motivi) non deve restare nemmeno in memoria."""
-  if isinstance(raw, dict):
-    return {"agenda": raw.get("agenda"), "lessons": raw.get("lessons")}
-  return raw
+def keep_overview(raw):
+  """Dell'overview si tiene solo quello che serve (`overview.keep`): note disciplinari, motivi delle assenze e lezioni
+  dei giorni passati non devono restare nemmeno in memoria."""
+  from .overview import keep  # app/overview.py importa questo modulo: qui, per non girare in tondo
+  return keep(raw)
 
 
 # metodo di Utente -> pulizia della risposta, applicata appena arriva da ClasseViva
 CLEAN = {"assenze": without_absence_reasons, "assenze_da_a": without_absence_reasons,
-         "panoramica_da_a": keep_agenda_and_lessons}
+         "panoramica_da_a": keep_overview}
 
 
 # ---------- cache delle risposte ----------
 # Per quanti secondi una risposta è "fresca": intanto si riusa senza chiedere niente a ClasseViva. I metodi non
-# elencati usano CACHE_TTL_SECONDS. Ogni risposta resta in memoria al massimo `retention_seconds` (30 minuti, le materie
-# 12 ore: è quanto promette l'informativa); passato il fresco si usa solo se ClasseViva non risponde.
+# elencati usano CACHE_TTL_SECONDS. Ogni risposta resta in memoria al massimo `retention_seconds` (30 minuti; i voti 6
+# ore, le materie 12: è quanto promette l'informativa); passato il fresco si usa solo se ClasseViva non risponde, e per i
+# voti finché l'overview dice che non sono cambiati (app/overview.py `grades`).
 FRESH_SECONDS = {
   "voti": 5 * 60,
   # quello che la Home del Galilei chiede a ogni apertura: 15 minuti coprono chi la riapre tra un'ora e l'altra
   "agenda_da_a": 15 * 60,
   "bacheca": 15 * 60,
   "lezioni_giorno": 15 * 60,  # oggi il registro si riempie durante le lezioni; i giorni passati: PAST_LESSONS_SECONDS
-  "panoramica_da_a": 15 * 60,  # agenda e lezioni di oggi insieme (app/overview.py)
+  "panoramica_da_a": 15 * 60,  # agenda, lezioni di oggi, voti e assenze recenti insieme (app/overview.py)
   "assenze": 10 * 60,
   "assenze_da_a": 10 * 60,
   "didattica": 30 * 60,
@@ -115,6 +115,10 @@ FRESH_SECONDS = {
   "materie": 12 * 3600,  # materie con i docenti: cambiano di rado, e /grades le chiede ogni volta
 }
 PAST_LESSONS_SECONDS = 30 * 60
+# conservazione diversa dai CACHE_STALE_SECONDS di tutti gli altri: i voti dell'anno restano finché l'overview dice che
+# non sono cambiati, ma dopo 6 ore si richiedono comunque interi (un voto inserito con una data più vecchia della
+# finestra dell'overview, una correzione a un voto vecchio)
+RETENTION_SECONDS = {"voti": 6 * 3600}
 # errori per cui si restituisce la copia vecchia (ClasseViva non risponde); mai per parametri sbagliati o password
 STALE_OK = {"classeviva_error", "classeviva_unavailable", "busy"}
 
@@ -128,7 +132,7 @@ def fresh_seconds(method: str, args: tuple) -> float:
 
 
 def retention_seconds(method: str, args: tuple) -> float:
-  return max(fresh_seconds(method, args), get_settings().cache_stale_seconds)
+  return max(fresh_seconds(method, args), RETENTION_SECONDS.get(method, get_settings().cache_stale_seconds))
 
 
 class ResponseCache:
@@ -146,16 +150,24 @@ class ResponseCache:
       hit = self._entries.get(key)
     return hit if hit is not None and time.monotonic() - hit[0] < max_age else None
 
-  async def get(self, user: str, method: str, args: tuple, fetch):
-    """La risposta di `method(*args)` per `user`: dalla cache se è fresca, altrimenti `await fetch()`."""
+  def peek(self, user: str, method: str, args: tuple) -> tuple[float, object] | None:
+    """La copia in cache, fresca o no, finché è conservata: (istante in cui è arrivata, risposta). Non chiede niente."""
+    return self._entry((user.lower(), method, args), retention_seconds(method, args))
+
+  async def get(self, user: str, method: str, args: tuple, fetch, refresh: bool = False):
+    """La risposta di `method(*args)` per `user`: dalla cache se è fresca, altrimenti `await fetch()`.
+    `refresh`: la copia in cache è superata anche se fresca, si chiede a ClasseViva (salvo una risposta arrivata nel
+    frattempo da una richiesta uguale)."""
     key = (user.lower(), method, args)
     stats = upstream.gate.stats
-    if (hit := self._entry(key, fresh_seconds(method, args))) is not None:
+    asked = time.monotonic()
+    if not refresh and (hit := self._entry(key, fresh_seconds(method, args))) is not None:
       stats.add("cache_usata")
       return hit[1]
     lock = self._locks.setdefault(key, asyncio.Lock())
     async with lock:  # chi arriva mentre la stessa richiesta è in corso aspetta e usa la sua risposta
-      if (hit := self._entry(key, fresh_seconds(method, args))) is not None:
+      hit = self._entry(key, fresh_seconds(method, args))
+      if hit is not None and (not refresh or hit[0] > asked):
         stats.add("cache_usata")
         return hit[1]
       old = self._entry(key, retention_seconds(method, args))
@@ -348,10 +360,11 @@ class CvSession:
       http = self.utente._sessione
       return Connection(str(self.utente._id), dict(http.headers), http.cookies.copy())
 
-  async def call(self, method: str, *args, key: bytes | None = None):
-    """Chiama un metodo di Utente (es. call("voti", "26")) passando dalla cache dell'utente (`store.cache`)."""
+  async def call(self, method: str, *args, key: bytes | None = None, refresh: bool = False):
+    """Chiama un metodo di Utente (es. call("voti", "26")) passando dalla cache dell'utente (`store.cache`).
+    `refresh`: si chiede a ClasseViva anche se la copia in cache è fresca (vedi `ResponseCache.get`)."""
     self.last_used = time.monotonic()
-    return await store.cache.get(self.username, method, args, lambda: self._fetch(method, args, key))
+    return await store.cache.get(self.username, method, args, lambda: self._fetch(method, args, key), refresh)
 
   async def _fetch(self, method: str, args: tuple, key: bytes | None):
     try:
@@ -437,8 +450,8 @@ class ActiveSession:
   def __getattr__(self, name):
     return getattr(self._session, name)
 
-  async def call(self, method: str, *args):
-    return await self._session.call(method, *args, key=self._key)
+  async def call(self, method: str, *args, refresh: bool = False):
+    return await self._session.call(method, *args, key=self._key, refresh=refresh)
 
   async def connection(self, *, relogin: bool = False) -> Connection:
     return await self._session.connection(key=self._key, relogin=relogin)

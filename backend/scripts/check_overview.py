@@ -1,22 +1,20 @@
-"""Confronta l'overview di ClasseViva con l'agenda e il registro di oggi, con un account vero.
+"""Confronta l'overview di ClasseViva con le richieste di sempre, con un account vero.
 
-Serve prima di attivare CLASSEVIVA_OVERVIEW=true (app/overview.py): l'overview dei prossimi 30 giorni deve contenere
-esattamente le stesse voci dell'agenda (agendav2) e lo stesso registro di oggi, con gli stessi valori nei campi che
-Skedoo usa. Stampa solo conteggi, id e nomi dei campi diversi, mai il contenuto (compiti, docenti, argomenti).
+Serve prima di attivare CLASSEVIVA_OVERVIEW=true (app/overview.py). L'overview della finestra (dagli ultimi 30 giorni
+ai prossimi 30) deve contenere, con gli stessi valori nei campi che Skedoo usa:
+- le stesse voci dell'agenda (agendav2) per i prossimi 30 giorni e per gli ultimi 30;
+- lo stesso registro di oggi;
+- gli stessi voti e le stesse assenze, tra quelli dell'anno, con la data nella finestra.
+Per filtrare usa le stesse funzioni dell'app. Stampa solo conteggi, id e nomi dei campi diversi, mai il contenuto
+(compiti, docenti, argomenti); di voti e assenze nemmeno quanti sono, solo le voci che mancano e i campi diversi.
 
 Dalla cartella backend:
 
     python -m scripts.check_overview --username S1234567X
-    python -m scripts.check_overview --username S1234567X --year
 
-La password si chiede a terminale (oppure CLASSVIVA_PASSWORD). Fa 6 richieste a ClasseViva: login (3), agenda,
-registro di oggi e overview. Conviene provarlo più di una volta, in giorni di scuola con compiti e verifiche in
-agenda e nel pomeriggio, quando il registro di oggi è già firmato.
-
-Con --year prova anche l'overview dell'anno scolastico (dal 1° settembre ai prossimi 30 giorni), che conterrebbe anche
-tutti i voti e le assenze: li confronta con le richieste di sempre e stampa tempo, dimensione e memoria di ogni risposta,
-per capire se conviene leggere tutto con una richiesta sola. Sono 3 richieste in più: voti, assenze e overview
-dell'anno. Di voti e assenze non stampa nemmeno quanti sono, solo le voci che mancano e i campi diversi.
+La password si chiede a terminale (oppure CLASSVIVA_PASSWORD). Fa 9 richieste a ClasseViva: login (3), agenda dei
+prossimi e degli ultimi 30 giorni, registro di oggi, voti, assenze e overview. Conviene provarlo più di una volta, in
+giorni di scuola con compiti e verifiche in agenda e nel pomeriggio, quando il registro di oggi è già firmato.
 """
 import argparse
 import asyncio
@@ -25,17 +23,15 @@ import json
 import os
 import sys
 import time
-from datetime import date
+from datetime import timedelta
 
 from app import overview
-from app.classeviva import keep_agenda_and_lessons, without_absence_reasons
+from app.classeviva import without_absence_reasons
 from app.upstream import attach
 
-# i campi che leggono app/agenda.py, app/lessons.py, app/grades.py e app/absences.py
+# i campi che leggono app/agenda.py, app/lessons.py e app/absences.py (i voti: overview.GRADE_FIELDS)
 AGENDA_FIELDS = ("evtCode", "evtDatetimeBegin", "evtDatetimeEnd", "isFullDay", "subjectDesc", "authorName", "notes")
 LESSON_FIELDS = ("evtDate", "evtCode", "evtHPos", "evtDuration", "subjectDesc", "authorName", "lessonType", "lessonArg")
-GRADE_FIELDS = ("evtDate", "subjectId", "subjectDesc", "subjectCode", "displayValue", "decimalValue", "componentDesc",
-                "periodPos", "periodDesc", "weightFactor", "notesForFamily", "color", "canceled", "noAverage")
 ABSENCE_FIELDS = ("evtDate", "evtCode", "evtHPos", "isJustified", "hoursAbsence")
 
 
@@ -79,13 +75,6 @@ def memory(obj) -> int:
   return size(obj)
 
 
-def keep_year(raw):
-  """Quello che la cache terrebbe dell'overview dell'anno: tutto tranne note disciplinari e motivi delle assenze."""
-  if not isinstance(raw, dict):
-    return raw
-  return without_absence_reasons({key: value for key, value in raw.items() if key != "notes"})
-
-
 class Timings:
   """Tempo, dimensione della risposta e memoria nella cache del server per ogni richiesta."""
 
@@ -106,73 +95,71 @@ class Timings:
       print(f"  {label}: {seconds * 1000:.0f} ms{sizes}")
 
 
-async def check_year(user, today: date, end: date, timings: Timings) -> None:
-  """Overview dal 1° settembre: voti e assenze uguali a quelli delle richieste di sempre?"""
-  start = date(today.year if today.month >= 9 else today.year - 1, 9, 1)
-  print(f"\nOverview dell'anno ({start.isoformat()} - {end.isoformat()}), con dentro voti e assenze")
-  try:
-    grades = await timings.run("voti", user.voti(f"{start.year % 100:02d}"))
-    absences = await timings.run("assenze", user.assenze(), without_absence_reasons)
-    raw = await timings.run("overview dell'anno", user.panoramica_da_a(start.isoformat(), end.isoformat()), keep_year)
-  except Exception as exc:  # il messaggio può contenere la risposta di ClasseViva: solo il tipo
-    print(f"  richiesta a ClasseViva fallita: {exc.__class__.__name__}")
-    return
-  if not isinstance(raw, dict):
-    print("  formato inatteso")
-    return
-  print(f"  contiene: {', '.join(sorted(raw))}")
-  print(f"  lezioni firmate: {len(raw.get('lessons') or [])}, voci d'agenda: {len(raw.get('agenda') or [])}")
-  compare("  voti", grades, raw.get("grades") or [], GRADE_FIELDS, totals=False)
-  compare("  assenze", absences, raw.get("events") or [], ABSENCE_FIELDS, totals=False)
-
-
-async def check(username: str, password: str, year: bool = False) -> int:
+async def check(username: str, password: str) -> int:
   from classeviva import Utente
   today = overview.today()
   span = overview.window(today)
   if span is None:
-    print("Oggi i prossimi 30 giorni escono dall'anno scolastico: l'overview non verrebbe usato. Riprova da settembre.")
+    print("Oggi la finestra esce dall'anno scolastico: l'overview non verrebbe usato. Riprova da settembre.")
     return 2
-  da, a = (day.isoformat() for day in span)
+  upcoming = (today, today + timedelta(days=overview.WINDOW_DAYS - 1))  # la Home, Compiti, la pagina della materia
+  past = (span[0], today - timedelta(days=1)) if span[0] < today else None  # l'agenda dei giorni passati
+  school_year = f"{(today.year if today.month >= 9 else today.year - 1) % 100:02d}"
   user = Utente(username, password)
   attach(user)
   timings = Timings()
   try:
     await timings.run("login (3 richieste)", user.accedi())
-    agenda = await timings.run("agenda dei prossimi 30 giorni", user.agenda_da_a(da, a))
+    agenda = await timings.run("agenda dei prossimi 30 giorni", user.agenda_da_a(*(d.isoformat() for d in upcoming)))
+    agenda_past = (await timings.run("agenda dei giorni passati", user.agenda_da_a(*(d.isoformat() for d in past)))
+                   if past else [])
     lessons = await timings.run("registro di oggi", user.lezioni_giorno(today.isoformat()))
-    raw = await timings.run("overview dei prossimi 30 giorni", user.panoramica_da_a(da, a), keep_agenda_and_lessons)
+    grades = await timings.run("voti dell'anno", user.voti(school_year))
+    absences = await timings.run("assenze dell'anno", user.assenze(), without_absence_reasons)
+    raw = overview.keep(await timings.run("overview della finestra", user.panoramica_da_a(*overview.args(span)),
+                                          overview.keep))
   except Exception as exc:  # il messaggio può contenere la risposta di ClasseViva: solo il tipo
     print(f"Richiesta a ClasseViva fallita: {exc.__class__.__name__}")
     return 2
+  print(f"Finestra dell'overview: {span[0].isoformat()} - {span[1].isoformat()}\n")
   if not overview.expected(raw):
     print("L'overview non ha il formato atteso: lascia CLASSEVIVA_OVERVIEW=false.")
     return 1
-  today_lessons = [item for item in raw["lessons"] if item["evtDate"] == today.isoformat()]
-  same = compare(f"agenda {da} - {a}", agenda, raw["agenda"], AGENDA_FIELDS)
-  same = compare(f"registro di oggi ({today.isoformat()})", lessons, today_lessons, LESSON_FIELDS) and same
+
+  results = [compare("agenda dei prossimi 30 giorni", agenda, overview.agenda_between(raw["agenda"], *upcoming),
+                     AGENDA_FIELDS)]
+  if past:
+    results.append(compare("agenda dei giorni passati", agenda_past, overview.agenda_between(raw["agenda"], *past),
+                           AGENDA_FIELDS))
+  today_lessons = overview.dated_between(raw["lessons"], today, today)
+  results.append(compare(f"registro di oggi ({today.isoformat()})", lessons, today_lessons, LESSON_FIELDS))
   if not lessons and not today_lessons:
     print("  (oggi nessuna lezione firmata: per il registro questo confronto non dice niente, riprova un giorno di scuola)")
-  if year:
-    await check_year(user, today, span[1], timings)
+  for name, usual, key, fields in (("voti della finestra", grades, "grades", overview.GRADE_FIELDS),
+                                   ("assenze della finestra", absences, "events", ABSENCE_FIELDS)):
+    if not isinstance(raw.get(key), list):
+      print(f"{name}: l'overview non li contiene")
+      results.append(False)
+      continue
+    results.append(compare(name, overview.dated_between(usual, *span), raw[key], fields, totals=False))
+  print("  (il peso dei voti, weightFactor, non si confronta: l'overview lo scrive diverso e al Galilei non conta)")
   timings.print()
-  if same:
-    print("\nTutto uguale nell'overview dei prossimi 30 giorni. Se lo è anche in altri giorni, puoi attivare "
-          "CLASSEVIVA_OVERVIEW=true.")
+
+  if all(results):
+    print("\nTutto uguale. Se lo è anche in altri giorni, puoi attivare CLASSEVIVA_OVERVIEW=true.")
     return 0
-  print("\nCi sono differenze nell'overview dei prossimi 30 giorni: lascia CLASSEVIVA_OVERVIEW=false.")
+  print("\nCi sono differenze: lascia CLASSEVIVA_OVERVIEW=false.")
   return 1
 
 
 def main() -> int:
   p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
   p.add_argument("--username", default=os.getenv("CLASSVIVA_USERNAME"))
-  p.add_argument("--year", action="store_true", help="prova anche l'overview dell'anno, con voti e assenze (3 richieste in più)")
   args = p.parse_args()
   if not args.username:
     p.error("serve --username (o CLASSVIVA_USERNAME)")
   password = os.getenv("CLASSVIVA_PASSWORD") or getpass.getpass("Password ClasseViva: ")
-  return asyncio.run(check(args.username, password, args.year))
+  return asyncio.run(check(args.username, password))
 
 
 if __name__ == "__main__":
