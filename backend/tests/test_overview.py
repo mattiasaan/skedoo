@@ -104,8 +104,11 @@ def test_window_stays_inside_the_school_year():
 
 # ---------- scripts/check_overview.py ----------
 class CheckUtente:
-  """Per lo script: risposte separate e overview, uguali finché un test non cambia `overview_agenda`."""
+  """Per lo script: risposte separate e overview, uguali finché un test non cambia `overview_agenda`/`overview_grades`
+  o non rende `year_fails` vero (l'overview dell'anno fallisce)."""
   overview_agenda = None
+  overview_grades = None
+  year_fails = False
 
   def __init__(self, username, password):
     pass
@@ -121,10 +124,23 @@ class CheckUtente:
     from conftest import LESSONS
     return LESSONS
 
+  async def voti(self, anno):
+    from conftest import GRADES
+    assert anno == "26"
+    return GRADES
+
+  async def assenze(self):
+    from conftest import ABSENCES
+    return ABSENCES
+
   async def panoramica_da_a(self, da, a):
-    from conftest import AGENDA, LESSONS
+    from conftest import ABSENCES, AGENDA, GRADES, LESSONS
+    if da == "2026-09-01" and CheckUtente.year_fails:
+      raise eccezioni.ErroreHTTP("intervallo troppo lungo")
     agenda = AGENDA if CheckUtente.overview_agenda is None else CheckUtente.overview_agenda
-    return {"agenda": agenda, "lessons": LESSONS, "notes": {}, "grades": []}
+    grades = GRADES if CheckUtente.overview_grades is None else CheckUtente.overview_grades
+    return {"agenda": agenda, "lessons": LESSONS, "grades": grades, "events": ABSENCES,
+            "notes": {"NTCL": [{"evtId": 99, "evtText": "nota disciplinare"}]}}
 
 
 @pytest.fixture
@@ -133,8 +149,9 @@ def check(monkeypatch, today):
   import classeviva
   from scripts import check_overview
   monkeypatch.setattr(classeviva, "Utente", CheckUtente)
-  CheckUtente.overview_agenda = None
-  return lambda: asyncio.run(check_overview.check("S123X", "segreta"))
+  CheckUtente.overview_agenda = CheckUtente.overview_grades = None
+  CheckUtente.year_fails = False
+  return lambda **kwargs: asyncio.run(check_overview.check("S123X", "segreta", **kwargs))
 
 
 def test_check_script_says_when_everything_matches(check, capsys):
@@ -151,3 +168,28 @@ def test_check_script_reports_differences_without_content(check, capsys):
   out = capsys.readouterr().out
   assert "mancano nell'overview: 1 (id 9)" in out and "campo notes diverso in 1 voci" in out
   assert "testo diverso" not in out and "Es. 4 pag 12" not in out and "ROSSI" not in out  # mai il contenuto
+
+
+def test_check_script_year_compares_grades_and_absences_without_counting_them(check, capsys):
+  assert check(year=True) == 0
+  out = capsys.readouterr().out
+  assert "Overview dell'anno (2026-09-01 - 2026-11-04)" in out and out.count("  uguali") == 4
+  assert "overview dell'anno: " in out and " KB, in memoria " in out  # tempo, dimensione e memoria
+  assert out.count("voci con la richiesta di sempre") == 2  # quanti voti e quante assenze no: solo agenda e registro
+  assert "nota disciplinare" not in out and "Salute" not in out and "MATEMATICA" not in out
+
+
+def test_check_script_year_reports_grade_differences(check, capsys):
+  from conftest import GRADES
+  CheckUtente.overview_grades = [dict(GRADES[0], displayValue="6")] + GRADES[2:]  # un voto cambiato, uno mancante
+  assert check(year=True) == 0  # il verdetto su CLASSEVIVA_OVERVIEW riguarda solo i prossimi 30 giorni
+  out = capsys.readouterr().out
+  assert f"mancano nell'overview: 1 (id {GRADES[1]['evtId']})" in out and "campo displayValue diverso in 1 voci" in out
+
+
+def test_check_script_year_survives_a_refused_range(check, capsys):
+  CheckUtente.year_fails = True
+  assert check(year=True) == 0
+  out = capsys.readouterr().out
+  assert "richiesta a ClasseViva fallita: ErroreHTTP" in out and "intervallo troppo lungo" not in out
+  assert "Tutto uguale" in out
