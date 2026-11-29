@@ -83,8 +83,17 @@ def without_absence_reasons(raw):
   return raw
 
 
+def keep_agenda_and_lessons(raw):
+  """Dell'overview (app/overview.py) servono solo agenda e lezioni: il resto (note disciplinari, voti, eventi con le
+  assenze e i loro motivi) non deve restare nemmeno in memoria."""
+  if isinstance(raw, dict):
+    return {"agenda": raw.get("agenda"), "lessons": raw.get("lessons")}
+  return raw
+
+
 # metodo di Utente -> pulizia della risposta, applicata appena arriva da ClasseViva
-CLEAN = {"assenze": without_absence_reasons, "assenze_da_a": without_absence_reasons}
+CLEAN = {"assenze": without_absence_reasons, "assenze_da_a": without_absence_reasons,
+         "panoramica_da_a": keep_agenda_and_lessons}
 
 
 # ---------- cache delle risposte ----------
@@ -97,6 +106,7 @@ FRESH_SECONDS = {
   "agenda_da_a": 15 * 60,
   "bacheca": 15 * 60,
   "lezioni_giorno": 15 * 60,  # oggi il registro si riempie durante le lezioni; i giorni passati: PAST_LESSONS_SECONDS
+  "panoramica_da_a": 15 * 60,  # agenda e lezioni di oggi insieme (app/overview.py)
   "assenze": 10 * 60,
   "assenze_da_a": 10 * 60,
   "didattica": 30 * 60,

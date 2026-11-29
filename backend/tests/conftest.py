@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app import classeviva, upstream  # noqa: E402
+from app import classeviva, overview, upstream  # noqa: E402
 from app.config import get_settings  # noqa: E402
 from app.main import app  # noqa: E402
 from app.schedules import get_store  # noqa: E402
@@ -107,6 +107,11 @@ class FakeUtente:
     FakeUtente.calls.append(("lezioni_giorno", giorno))
     return LESSONS
 
+  async def panoramica_da_a(self, inizio, fine):
+    FakeUtente.calls.append(("panoramica", inizio, fine))
+    return {"virtualClassesAgenda": [], "lessons": LESSONS, "agenda": AGENDA, "events": ABSENCES, "grades": GRADES,
+            "notes": {"NTTE": [], "NTCL": [{"evtId": 99, "evtText": "nota disciplinare"}], "NTWN": [], "NTST": []}}
+
   async def agenda_da_a(self, inizio, fine):
     FakeUtente.calls.append(("agenda", inizio, fine))
     if inizio > "2026-12-31":
@@ -152,6 +157,7 @@ def client(monkeypatch, settings, data_dir):
   classeviva.store._sessions.clear()
   classeviva.store.cache.clear()
   upstream.reset()
+  overview.reset()
   limiter.clear()
   get_store.cache_clear()
   with TestClient(app) as c:

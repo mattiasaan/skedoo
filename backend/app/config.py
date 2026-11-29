@@ -53,6 +53,9 @@ class Settings(BaseSettings):
   # Classeviva.py rifà il login dopo 90 minuti anche se ClasseViva tiene ancora buona la sessione: la si riusa fino a
   # tanti minuti dal login (se intanto ClasseViva la chiude, ci si accorge e si rifà il login). <= 90 = come la libreria
   classeviva_session_max_minutes: int = Field(240, ge=0)
+  # agenda dei prossimi giorni e lezioni di oggi con una sola richiesta (app/overview.py). Spento finché
+  # scripts/check_overview.py non conferma, con un account vero, che l'overview ha le stesse voci
+  classeviva_overview: bool = False
 
   # --- cache delle risposte di ClasseViva, per utente (app/classeviva.py) ---
   # L'informativa promette al massimo 30 minuti (l'elenco delle materie fino a 12 ore): se li cambi, aggiornala.

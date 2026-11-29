@@ -5,7 +5,7 @@ ClasseViva, la pipeline bacheca → OCR → variazioni, le notifiche push, la si
 anche **le scelte strutturali** fatte e cosa costano. Il riferimento rapido degli endpoint e dei formati di risposta
 resta [README.md](README.md); lo schema del database è in [db-schema.md](db-schema.md).
 
-Stato al 29/11/2026 (API `0.3.0`): 219 test, tutti verdi.
+Stato al 29/11/2026 (API `0.3.0`): 247 test, tutti verdi.
 
 ---
 
@@ -361,6 +361,26 @@ async CvSession.call(method, *args)
   log ("chiusa da ClasseViva dopo N minuti") per tarare il massimo. I download non usano sessioni lunghe: se ClasseViva
   le ha chiuse e risponde con una pagina HTML, quella pagina non si distingue da un file.
 
+### Agenda e lezioni in una richiesta ([overview.py](../app/overview.py))
+
+Aprendo la Home il frontend chiede insieme l'agenda dei prossimi 30 giorni (lo stesso intervallo di Compiti e della
+pagina della materia: `UPCOMING_WINDOW_DAYS` in `frontend/src/lib/agenda.js`) e le lezioni di oggi. L'endpoint
+"overview" di ClasseViva (`panoramica_da_a`) restituisce entrambe per un intervallo. Con `CLASSEVIVA_OVERVIEW=true`:
+
+- `GET /agenda` con esattamente quell'intervallo e `GET /lezioni` di oggi leggono dall'overview dei prossimi 30 giorni;
+  le due chiamate hanno la stessa chiave della cache per utente, che le unisce in una richiesta. Gli altri intervalli
+  (il mese della schermata Agenda, il registro di un giorno passato) restano le richieste di sempre;
+- dell'overview si tengono solo `agenda` e `lessons`: note disciplinari, voti ed eventi (con i motivi delle assenze)
+  si scartano appena arrivano (`keep_agenda_and_lessons` in `CLEAN`, come per i motivi delle giustificazioni);
+- se ClasseViva risponde in modo inatteso (errore, liste mancanti, lezioni senza data) si torna alle richieste separate
+  per un'ora, con un avviso nel log. Con ClasseViva non disponibile (blocco, 429, coda) invece non si prova il "piano
+  B": sarebbero richieste in più proprio quando non vanno fatte;
+- vicino alla fine dell'anno scolastico (se i 30 giorni passano il 30 giugno) non si usa.
+
+È spento di default perché non sappiamo se l'overview contiene esattamente le stesse voci di agendav2:
+[scripts/check_overview.py](../scripts/check_overview.py) lo verifica con un account vero, stampando solo conteggi, id
+e nomi dei campi diversi.
+
 ### Limiti verso ClasseViva ([upstream.py](../app/upstream.py))
 
 Tutte le richieste a ClasseViva partono dall'IP del server, per tutti gli utenti, e ClasseViva è dietro **Akamai**, un
@@ -681,7 +701,7 @@ Tutte le impostazioni sono in `Settings` ([config.py](../app/config.py)), lette 
 | Orari | `SCHEDULE_SOURCE`, `DATA_DIR`, `DATABASE_URL` | `json`, `backend/data`, — |
 | Download | `MAX_DOWNLOAD_MB`, `MAX_PARALLEL_DOWNLOADS` | 250, 2 |
 | Cache | `CACHE_TTL_SECONDS` (fresco per i metodi senza durata propria), `CACHE_STALE_SECONDS` (conservazione) | 300, 1800 |
-| Sessioni ClasseViva | `CLASSEVIVA_SESSION_MAX_MINUTES` (riuso oltre i 90 minuti della libreria) | 240 |
+| Sessioni ClasseViva | `CLASSEVIVA_SESSION_MAX_MINUTES` (riuso oltre i 90 minuti della libreria), `CLASSEVIVA_OVERVIEW` | 240, false |
 | Verso ClasseViva | `UPSTREAM_RATE_PER_SECOND`, `UPSTREAM_BURST`, `UPSTREAM_MAX_CONCURRENT`, `UPSTREAM_LOGINS_PER_MINUTE`, `UPSTREAM_MAX_WAIT_SECONDS` | 5, 15, 6, 30, 8 |
 | Varie | `TIMEZONE` | `Europe/Rome` |
 | Push | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `PUSH_CHECK_SECONDS`, `PUSH_QUIET_START`, `PUSH_QUIET_END` | spente, 60, 22:00, 06:30 |

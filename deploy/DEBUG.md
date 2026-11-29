@@ -86,6 +86,20 @@ docker compose logs --since 7d api | grep "chiusa da ClasseViva dopo" | grep -o 
 - tante righe "tenuta oltre i 90 della libreria" con pochi minuti in più di 90: le sessioni durano poco, e ogni
   tentativo a vuoto costa una richiesta: meglio `CLASSEVIVA_SESSION_MAX_MINUTES=90` (come la libreria).
 
+### Overview (agenda e lezioni in una richiesta)
+
+`CLASSEVIVA_OVERVIEW=true` fa leggere insieme l'agenda dei prossimi 30 giorni e le lezioni di oggi (una richiesta
+invece di due a ogni apertura della Home). È spento finché non si verifica, con un account vero, che l'overview di
+ClasseViva contenga le stesse voci. Sul tuo computer, dalla cartella `backend`:
+
+```bash
+python -m scripts.check_overview --username S1234567X     # chiede la password; stampa solo conteggi e id
+```
+
+Se dice "Tutto uguale" in più giorni di scuola (meglio nel pomeriggio, con compiti in agenda), metti
+`CLASSEVIVA_OVERVIEW=true` in `.env` e applica con `docker compose up -d` la sera. Se in produzione l'overview risponde
+in modo inatteso, il log dice "Overview di ClasseViva non utilizzabile" e per un'ora si torna alle richieste separate.
+
 ## Notifiche push
 
 ```bash

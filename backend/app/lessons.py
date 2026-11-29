@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
+from . import overview
 from .classeviva import ActiveSession
 from .config import get_settings
 from .security import current_session, upstream_limit
@@ -75,4 +76,7 @@ async def get_lessons(
 ):
   """Lezioni firmate nel giorno: compaiono solo dopo che il docente firma, l'argomento può mancare."""
   day = data or datetime.now(ZoneInfo(get_settings().timezone)).date()
-  return build_lessons(day, await session.call("lezioni_giorno", day.isoformat()))
+  raw = await overview.lessons(session, day)  # oggi insieme all'agenda dei prossimi giorni, se attivo
+  if raw is None:
+    raw = await session.call("lezioni_giorno", day.isoformat())
+  return build_lessons(day, raw)

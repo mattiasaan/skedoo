@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
+from . import overview
 from .classeviva import ActiveSession
 from .config import get_settings
 from .security import current_session, upstream_limit
@@ -64,4 +65,7 @@ async def get_agenda(
   da = da or datetime.now(ZoneInfo(get_settings().timezone)).date()
   a = a or da + timedelta(days=13)
   check_date_range(da, a)
-  return build_agenda(await session.call("agenda_da_a", da.isoformat(), a.isoformat()))
+  raw = await overview.agenda(session, da, a)  # i prossimi giorni insieme alle lezioni di oggi, se attivo
+  if raw is None:
+    raw = await session.call("agenda_da_a", da.isoformat(), a.isoformat())
+  return build_agenda(raw)
