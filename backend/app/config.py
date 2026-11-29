@@ -42,6 +42,13 @@ class Settings(BaseSettings):
   max_download_mb: int = 250  # i file più grandi vengono rifiutati (o interrotti, se ClasseViva non dice quanto pesano)
   max_parallel_downloads: int = 2  # download contemporanei per utente
 
+  # --- richieste a ClasseViva: partono tutte dall'IP del server, per tutti gli utenti (app/upstream.py) ---
+  upstream_rate_per_second: float = Field(5, gt=0)  # richieste HTTP al secondo, in media, per tutto il server
+  upstream_burst: int = Field(15, ge=1)  # quante possono partire di fila prima che conti la media
+  upstream_max_concurrent: int = Field(6, ge=1)  # chiamate a ClasseViva in corso nello stesso momento
+  upstream_logins_per_minute: int = Field(30, ge=1)  # login a ClasseViva al minuto, per tutto il server
+  upstream_max_wait_seconds: float = Field(8, gt=0)  # attesa massima in coda, poi 503 "busy"
+
   cache_ttl_seconds: int = 60  # per quanto si riusa una risposta di ClasseViva (per utente)
   timezone: str = "Europe/Rome"
 
