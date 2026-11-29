@@ -87,6 +87,29 @@ describe('medie', () => {
 		expect(requiredGrade(subject, 7, { practical: true }).value).toBe(10)
 	})
 
+	it('Galilei: il peso di ClasseViva non conta, ogni voto vale uguale', () => {
+		const voti = [
+			grade(1, '2026-10-01', 8, { peso: 1 }),
+			grade(2, '2026-10-02', 6, { tipo: 'Orale', peso: 2 }),
+			grade(3, '2026-10-03', 4, { tipo: 'Pratico', peso: 0.5 }),
+			grade(4, '2026-10-04', 10, { peso: 0 }), // peso 0: al Galilei conta lo stesso
+			grade(5, '2026-10-05', 2, { fa_media: false }), // "non fa media" resta fuori
+		]
+		// scritti e orali (8 + 6 + 10) / 3 = 8, pratici 4: 8·2/3 + 4·1/3
+		expect(subjectAverage(voti, true)).toBeCloseTo(8 * (2 / 3) + 4 * (1 / 3))
+		expect(subjectAverage(voti, false)).toBeCloseTo((8 + 6 * 2 + 4 * 0.5) / 3.5) // le altre scuole: pesi di ClasseViva
+
+		const [subject] = subjectsForTerm({ materie: [{ materia: 'INFORMATICA', voti }] }, null, { practicalSplit: true })
+		expect(averageTimeline([subject]).map((point) => point.date)).toEqual(['2026-10-01', '2026-10-02', '2026-10-03', '2026-10-04'])
+		// per il 7: scritto -> (2/3)·(24 + x)/4 + 4/3 = 7 -> x = 10; pratico -> (2/3)·8 + (1/3)·(4 + x)/2 = 7 -> x = 6
+		expect(requiredGrade(subject, 7)).toEqual({ value: 10, count: 4 })
+		expect(requiredGrade(subject, 7, { practical: true }).value).toBe(6)
+		// a pesi diversi non cambia niente: 100 e 1 valgono uguale
+		const mixed = { practicalSplit: true, voti: [grade(1, '2026-10-01', 6, { peso: 100 }), grade(2, '2026-10-02', 5, { peso: 1 })] }
+		expect(subjectAverage(mixed.voti, true)).toBeCloseTo(5.5)
+		expect(requiredGrade(mixed, 6).value).toBe(7) // (6 + 5 + x) / 3 = 6
+	})
+
 	it('etichette', () => {
 		expect(averageLabel(8.2)).toBe('Ottimo')
 		expect(averageLabel(5.8)).toBe('Insufficiente')

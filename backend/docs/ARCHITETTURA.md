@@ -827,7 +827,9 @@ progetto cresce.
    aperta.
 6. **`media_generale` è la media semplice delle medie di materia**, non la media pesata di tutti i voti: ogni materia
    conta uguale, qualunque sia il numero dei suoi voti. Va tenuto presente se i numeri vengono confrontati con quelli
-   mostrati da ClasseViva.
+   mostrati da ClasseViva. Il frontend ricalcola le medie per periodo (`frontend/src/lib/grades.js`): per il Galilei
+   il peso di ClasseViva (`weightFactor`) non conta, ogni voto vale uguale, e la media della materia è quella di
+   scritti e orali × 2/3 + quella dei pratici × 1/3; per le altre scuole è la media pesata di questo endpoint.
 7. **Credenziali dell'account di servizio in chiaro** in `deploy/.env` (permessi 600). È inevitabile per un login
    automatico, ma quell'account vede la bacheca della scuola: conviene che sia un account con il minimo dei permessi.
 8. **Il limite per IP vale anche per `/health`** e per le richieste che poi falliscono l'autenticazione: è voluto

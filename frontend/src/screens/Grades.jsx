@@ -194,8 +194,8 @@ function Simulator({ subjects }) {
 					<p className="card-kicker card-kicker--accent">Previsione calcolata</p>
 					<p className="prediction__text">{message}</p>
 					<small>
-						Stima basata su {result.count} {result.count === 1 ? 'voto preesistente' : 'voti preesistenti'} e su un nuovo voto{hasPractical ? (practical ? ' pratico' : ' scritto o orale') : ''} con peso ordinario 100%.
-						{subject.practicalSplit && ' Media calcolata con scritti e orali a 2/3 e pratici a 1/3.'}
+						Stima basata su {result.count} {result.count === 1 ? 'voto preesistente' : 'voti preesistenti'} e su un nuovo voto{hasPractical ? (practical ? ' pratico' : ' scritto o orale') : ''}{subject.practicalSplit ? '' : ' con peso ordinario 100%'}.
+						{subject.practicalSplit && ' Media calcolata con ogni voto che conta uguale: scritti e orali a 2/3, pratici a 1/3.'}
 					</small>
 				</div>
 			</div>
