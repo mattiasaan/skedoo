@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from './api.js'
-import { UPCOMING_WINDOW_DAYS, flattenAgenda, monthRange, upcomingRange, withinDays } from './agenda.js'
+import { UPCOMING_WINDOW_DAYS, flattenAgenda, monthRange, recentRange, upcomingRange, withinDays } from './agenda.js'
 import { readJson, writeJson } from './session.js'
 import { useApi } from './useApi.js'
 
@@ -55,7 +55,14 @@ export function useLessons(date) {
 }
 
 export const useGrades = () => useApi('grades', api.grades)
+/** Assenze, ritardi e uscite di tutto l'anno (la pagina Presenze). */
 export const useAbsences = () => useApi('absences', api.absences)
+
+/** Solo gli ultimi RECENT_DAYS giorni (Profilo e Home): arrivano con l'overview, senza una richiesta in più. */
+export function useRecentAbsences() {
+	const range = recentRange(new Date())
+	return useApi(`absences:${range.da}:${range.a}`, () => api.recentAbsences(range.da, range.a))
+}
 export const useBoard = () => useApi('board', api.board)
 export const useDidactics = () => useApi('didactics', api.didactics)
 

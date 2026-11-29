@@ -3,7 +3,7 @@ import { MaterialCard } from '../components/Files.jsx'
 import { Icon } from '../components/Icon.jsx'
 import { ErrorMessage, LinkButton, SectionHeading, Skeleton, StateMessage } from '../components/ui.jsx'
 import { useApp } from '../lib/appContext.js'
-import { useAbsences, useDidactics } from '../lib/data.js'
+import { useDidactics, useRecentAbsences } from '../lib/data.js'
 import { flattenMaterials, materialDetails } from '../lib/didactics.js'
 import { enablePush, pushSupport } from '../lib/push.js'
 import { classLabel, dateKey, formatDateTime, schoolDisplayName, schoolYear, titleCase } from '../lib/format.js'
@@ -21,7 +21,8 @@ function otherLabel(other) {
 
 function ProfileCard() {
 	const { user, classId, otherAccount, onSwitchAccount } = useApp()
-	const absences = useAbsences()
+	// ultimi 30 giorni: un'assenza va giustificata entro 5 giorni di scuola dal rientro, quindi bastano
+	const absences = useRecentAbsences()
 	const pending = absences.data?.riepilogo?.da_giustificare ?? 0
 	const school = user?.scuola
 	const schoolLine = [
@@ -68,7 +69,7 @@ function ProfileCard() {
 
 function AttendanceSection() {
 	const { navigate } = useApp()
-	const absences = useAbsences()
+	const absences = useRecentAbsences()
 	const events = absences.data?.eventi ?? []
 	const summary = absences.data?.riepilogo
 	const byType = (type) => events.filter((event) => event.tipo === type)
@@ -107,6 +108,7 @@ function AttendanceSection() {
 					</article>
 				</div>
 			)}
+			{summary && <p className="card-hint">Ultimi 30 giorni. Tutto l'anno è in Dettagli.</p>}
 		</section>
 	)
 }

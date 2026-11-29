@@ -118,6 +118,7 @@ export const api = {
 	grades: () => request('/grades'),
 	agenda: (da, a) => request('/agenda', { params: { da, a } }),
 	absences: () => request('/assenze'),
+	recentAbsences: (da, a) => request('/assenze', { params: { da, a } }),
 	lessons: (data) => request('/lezioni', { params: { data } }),
 	didactics: () => request('/didattica'),
 	board: () => request('/bacheca'),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { UPCOMING_WINDOW_DAYS, flattenAgenda, monthRange, toAgendaItem, upcomingRange, withinDays } from './agenda.js'
+import { RECENT_DAYS, UPCOMING_WINDOW_DAYS, flattenAgenda, monthRange, recentRange, toAgendaItem, upcomingRange, withinDays } from './agenda.js'
 import { parseRoute, subjectPath } from './routes.js'
 
 describe('agenda', () => {
@@ -32,6 +32,15 @@ describe('agenda', () => {
 		const items = ['2026-11-17', '2026-11-30', '2026-12-01', '2026-12-16'].map((date) => ({ date }))
 		expect(withinDays(items, today, 14).map((item) => item.date)).toEqual(['2026-11-17', '2026-11-30'])
 		expect(withinDays(items, today, 30)).toHaveLength(4)
+	})
+
+	it('assenze degli ultimi 30 giorni: la parte passata della finestra dell\'overview, dentro l\'anno scolastico', () => {
+		// stessa finestra del backend (app/overview.py window): dal 18 ottobre per il 17 novembre
+		expect(recentRange(new Date(2026, 10, 17, 9))).toEqual({ da: '2026-10-18', a: '2026-11-17' })
+		expect(recentRange(new Date(2026, 8, 10, 9))).toEqual({ da: '2026-09-01', a: '2026-09-10' }) // non prima del 1° settembre
+		expect(recentRange(new Date(2027, 6, 15, 9))).toEqual({ da: '2027-06-15', a: '2027-06-30' }) // estate: fino al 30 giugno
+		expect(recentRange(new Date(2027, 7, 20, 9))).toEqual({ da: '2027-06-30', a: '2027-06-30' })
+		expect(RECENT_DAYS).toBe(30)
 	})
 })
 
