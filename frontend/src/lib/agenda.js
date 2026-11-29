@@ -52,6 +52,18 @@ export function upcomingRange(today = new Date(), days = 14) {
 	return { da: dateKey(today), a: dateKey(addDays(today, days - 1)) }
 }
 
+/**
+ * Le schermate dei "prossimi giorni" (Home 14, Compiti e materia 30) chiedono tutte lo stesso intervallo, di
+ * UPCOMING_WINDOW_DAYS giorni, e ognuna tiene i giorni che le servono: una sola richiesta a ClasseViva invece di due.
+ */
+export const UPCOMING_WINDOW_DAYS = 30
+
+/** Gli elementi dell'agenda da oggi ai prossimi `days` giorni (compresi). */
+export function withinDays(items, today, days) {
+	const last = upcomingRange(today, days).a
+	return items.filter((item) => item.date <= last)
+}
+
 /** Chiave stabile di una comunicazione della bacheca (per letta/nascosta). */
 export function boardKey(item) {
 	return `${item.codice}-${item.id}`

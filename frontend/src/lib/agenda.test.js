@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { flattenAgenda, monthRange, toAgendaItem, upcomingRange } from './agenda.js'
+import { UPCOMING_WINDOW_DAYS, flattenAgenda, monthRange, toAgendaItem, upcomingRange, withinDays } from './agenda.js'
 import { parseRoute, subjectPath } from './routes.js'
 
 describe('agenda', () => {
@@ -24,6 +24,14 @@ describe('agenda', () => {
 		expect(range.da).toBe('2026-10-26') // lunedì della settimana del 1° novembre
 		expect(range.a).toBe('2026-12-06') // domenica della settimana del 30 novembre
 		expect(upcomingRange(new Date(2026, 10, 17), 14)).toEqual({ da: '2026-11-17', a: '2026-11-30' })
+	})
+
+	it('prossimi giorni: una richiesta per tutte le schermate, ognuna tiene i suoi giorni', () => {
+		const today = new Date(2026, 10, 17)
+		expect(upcomingRange(today, UPCOMING_WINDOW_DAYS)).toEqual({ da: '2026-11-17', a: '2026-12-16' })
+		const items = ['2026-11-17', '2026-11-30', '2026-12-01', '2026-12-16'].map((date) => ({ date }))
+		expect(withinDays(items, today, 14).map((item) => item.date)).toEqual(['2026-11-17', '2026-11-30'])
+		expect(withinDays(items, today, 30)).toHaveLength(4)
 	})
 })
 
