@@ -79,6 +79,7 @@ services:
       UPSTREAM_MAX_CONCURRENT: ${UPSTREAM_MAX_CONCURRENT:-6}
       UPSTREAM_LOGINS_PER_MINUTE: ${UPSTREAM_LOGINS_PER_MINUTE:-30}
       UPSTREAM_MAX_WAIT_SECONDS: ${UPSTREAM_MAX_WAIT_SECONDS:-8}
+      CLASSEVIVA_SESSION_MAX_MINUTES: ${CLASSEVIVA_SESSION_MAX_MINUTES:-240}
     volumes:
       - app-data:/app/data:ro  # l'API legge soltanto le variazioni scritte dal worker
     ports:

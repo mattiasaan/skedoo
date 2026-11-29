@@ -4,6 +4,9 @@ Classeviva.py ha metodi `async` ma usa `requests` (sincrono): chiamati direttame
 Qui ogni chiamata gira in un thread, con un lock per sessione; le risposte stanno in una cache per utente
 (`ResponseCache`) e ogni richiesta HTTP passa dai limiti globali di app/upstream.py.
 
+La sessione ClasseViva di un utente si riusa oltre i 90 minuti dopo cui Classeviva.py rifarebbe il login, fino a
+CLASSEVIVA_SESSION_MAX_MINUTES: un login sono 3 richieste e circa un secondo di attesa (vedi `CvSession._prepare`).
+
 Ogni login crea una sessione con un `sid` (scritto nel JWT). Le sessioni stanno solo in memoria e se il server
 si riavvia spariscono: il frontend riceve 401 `session_expired` e rifà il login.
 
@@ -21,10 +24,11 @@ import secrets
 import threading
 import time
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
+import requests
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
@@ -190,6 +194,11 @@ def account_type(ident: str | None) -> str | None:
 
 
 SESSION_EXPIRED = upstream.SESSION_EXPIRED  # anche per i download (downloads.py)
+LIBRARY_SESSION_SECONDS = 5400  # TEMPO_CONNESSIONE di Classeviva.py: oltre, la libreria rifarebbe il login da sola
+
+
+def utcnow() -> datetime:
+  return datetime.now(timezone.utc)
 
 
 class Connection(NamedTuple):
@@ -205,6 +214,7 @@ class CvSession:
     self.username = username
     self.utente = utente
     self.last_used = time.monotonic()
+    self.cv_login_at = time.monotonic()  # ultimo login a ClasseViva (la sessione nasce subito dopo il primo)
     self._lock = threading.Lock()
     self._school: dict | None = None
     self._card_profile: dict = {}
@@ -244,26 +254,87 @@ class CvSession:
         if self._sealed is not None:
           self.utente.password = ""
 
+  # ---------- durata della sessione ClasseViva ----------
+  def _age(self) -> float:
+    return time.monotonic() - self.cv_login_at
+
+  def _prepare(self) -> bool:
+    """Prima di una chiamata (dentro il lock): login nuovo o sessione che c'è? True = sessione tenuta oltre i 90 minuti
+    della libreria ("lunga"): se la chiamata va storta in un modo strano, `_looks_expired` pensa a una sessione chiusa.
+
+    Classeviva.py decide da `utente.inizio` (istante del login, `connesso` = meno di 90 minuti fa). Fino a 90 minuti
+    decide lei; dopo, entro CLASSEVIVA_SESSION_MAX_MINUTES, `inizio` si sposta ad adesso perché non rifaccia il login;
+    oltre, `inizio = None` e il login si rifà come prima."""
+    if getattr(self.utente, "inizio", None) is None or self._age() < LIBRARY_SESSION_SECONDS:
+      return False
+    if self._age() >= get_settings().classeviva_session_max_minutes * 60:
+      self.utente.inizio = None
+      return False
+    self.utente.inizio = utcnow()
+    return True
+
+  def _call(self, method: str, args: tuple):
+    upstream.clear_last_status()
+    before = getattr(self.utente, "inizio", None)
+    try:
+      return asyncio.run(getattr(self.utente, method)(*args))
+    finally:
+      after = getattr(self.utente, "inizio", None)
+      if after is not None and after is not before:
+        self.cv_login_at = time.monotonic()  # Classeviva.py ha appena fatto il login (ha riscritto `inizio`)
+
+  @staticmethod
+  def _looks_expired(exc: Exception, long_session: bool) -> bool:
+    """La chiamata è fallita perché ClasseViva ha chiuso la sessione? Allora nuovo login e un solo altro tentativo.
+    Mai per blocchi, 429, 5xx o errori di rete: lì un altro giro (con login) moltiplicherebbe le richieste proprio
+    quando ClasseViva è in difficoltà."""
+    if isinstance(exc, upstream.UpstreamUnavailable):
+      return False
+    status = upstream.last_status()
+    if isinstance(exc, eccezioni.ErroreHTTP) and status in SESSION_EXPIRED:
+      return True  # ClasseViva lo dice chiaramente
+    if not long_session or (status is not None and status >= 500):
+      return False
+    if isinstance(exc, (eccezioni.ErroreHTTP404, eccezioni.PasswordNonValida)):
+      return False
+    # sessione lunga: non sappiamo come risponde ClasseViva quando la chiude (pagina di login, JSON diverso...), quindi
+    # una risposta che Classeviva.py non riesce a leggere vale come sessione chiusa. JSONDecodeError è un ValueError.
+    if isinstance(exc, (ValueError, KeyError, TypeError)):
+      return True
+    return isinstance(exc, eccezioni.ErroreHTTP) and not isinstance(exc, requests.RequestException)
+
+  def _note_expired(self, long_session: bool) -> None:
+    """Quanto è durata davvero: serve a tarare CLASSEVIVA_SESSION_MAX_MINUTES (nessun dato personale)."""
+    upstream.gate.stats.add("sessioni_scadute")
+    log.info("Sessione ClasseViva chiusa da ClasseViva dopo %d minuti dal login%s", self._age() // 60,
+             " (tenuta oltre i 90 della libreria)" if long_session else "")
+
   def _run(self, method: str, args: tuple, key: bytes | None):
     with self._unlocked(key):
-      upstream.clear_last_status()
+      long_session = self._prepare()
       try:
-        return asyncio.run(getattr(self.utente, method)(*args))
-      except eccezioni.ErroreHTTP:
-        # Nuovo login e un solo altro tentativo SOLO se ClasseViva dice che la sessione è scaduta. Su 404, 5xx o
-        # risposte strane un altro giro (con login) moltiplicherebbe le richieste proprio quando ClasseViva è in
-        # difficoltà; blocco e 429 non arrivano nemmeno qui (UpstreamUnavailable, app/upstream.py).
-        if upstream.last_status() not in SESSION_EXPIRED:
+        result = self._call(method, args)
+      except Exception as e:
+        if not self._looks_expired(e, long_session):
           raise
+        self._note_expired(long_session)
         self.utente.inizio = None
-        return asyncio.run(getattr(self.utente, method)(*args))
+        return self._call(method, args)
+      if long_session:
+        upstream.gate.stats.add("sessioni_lunghe_ok")  # un login risparmiato (o più d'uno)
+      return result
 
   def _connect(self, key: bytes | None, relogin: bool) -> Connection:
     with self._unlocked(key):
-      if relogin:
+      # i download non usano le sessioni lunghe: se ClasseViva le ha chiuse e risponde con una pagina HTML, quella
+      # pagina non si distingue da un file da scaricare. Oltre i 90 minuti si rifà il login, come la libreria.
+      if relogin or self._age() >= LIBRARY_SESSION_SECONDS:
         self.utente.inizio = None
+      before = self.utente.inizio
       if not self.utente.connesso:
         asyncio.run(self.utente.accedi())
+      if self.utente.inizio is not None and self.utente.inizio is not before:
+        self.cv_login_at = time.monotonic()
       http = self.utente._sessione
       return Connection(str(self.utente._id), dict(http.headers), http.cookies.copy())
 

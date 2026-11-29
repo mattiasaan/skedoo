@@ -350,9 +350,16 @@ async CvSession.call(method, *args)
   `classeviva_error`), mai per parametri sbagliati o password cambiata. Due richieste uguali nello stesso momento ne
   fanno partire una sola (un `asyncio.Lock` per chiave);
 - **nuovo tentativo solo per una sessione scaduta**: se ClasseViva risponde 401 o 403 si azzera `utente.inizio` (che fa
-  rifare il login a Classeviva.py) e si riprova una volta. Su 404, 5xx o risposte strane no: un altro giro, con login,
-  moltiplicherebbe le richieste proprio quando ClasseViva è in difficoltà. Classeviva.py non mette il codice HTTP nelle
-  sue eccezioni: lo dice `upstream.last_status()`.
+  rifare il login a Classeviva.py) e si riprova una volta. Su 404, 5xx, errori di rete, blocchi o 429 no: un altro giro,
+  con login, moltiplicherebbe le richieste proprio quando ClasseViva è in difficoltà. Classeviva.py non mette il codice
+  HTTP nelle sue eccezioni: lo dice `upstream.last_status()`;
+- **sessioni lunghe**: Classeviva.py considera scaduta una sessione 90 minuti dopo il login (`TEMPO_CONNESSIONE`) e
+  rifà il login anche se ClasseViva la terrebbe buona. `CvSession._prepare` la tiene invece fino a
+  `CLASSEVIVA_SESSION_MAX_MINUTES` (240) dal login, spostando `utente.inizio` ad adesso; oltre si rifà il login come
+  prima. Con una sessione lunga anche una risposta che la libreria non riesce a leggere (JSON assente o diverso, per
+  esempio una pagina di login) vale come sessione chiusa: login e un solo altro tentativo. Ogni chiusura finisce nel
+  log ("chiusa da ClasseViva dopo N minuti") per tarare il massimo. I download non usano sessioni lunghe: se ClasseViva
+  le ha chiuse e risponde con una pagina HTML, quella pagina non si distingue da un file.
 
 ### Limiti verso ClasseViva ([upstream.py](../app/upstream.py))
 
@@ -674,6 +681,7 @@ Tutte le impostazioni sono in `Settings` ([config.py](../app/config.py)), lette 
 | Orari | `SCHEDULE_SOURCE`, `DATA_DIR`, `DATABASE_URL` | `json`, `backend/data`, — |
 | Download | `MAX_DOWNLOAD_MB`, `MAX_PARALLEL_DOWNLOADS` | 250, 2 |
 | Cache | `CACHE_TTL_SECONDS` (fresco per i metodi senza durata propria), `CACHE_STALE_SECONDS` (conservazione) | 300, 1800 |
+| Sessioni ClasseViva | `CLASSEVIVA_SESSION_MAX_MINUTES` (riuso oltre i 90 minuti della libreria) | 240 |
 | Verso ClasseViva | `UPSTREAM_RATE_PER_SECOND`, `UPSTREAM_BURST`, `UPSTREAM_MAX_CONCURRENT`, `UPSTREAM_LOGINS_PER_MINUTE`, `UPSTREAM_MAX_WAIT_SECONDS` | 5, 15, 6, 30, 8 |
 | Varie | `TIMEZONE` | `Europe/Rome` |
 | Push | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `PUSH_CHECK_SECONDS`, `PUSH_QUIET_START`, `PUSH_QUIET_END` | spente, 60, 22:00, 06:30 |
@@ -804,9 +812,12 @@ progetto cresce.
    automatico, ma quell'account vede la bacheca della scuola: conviene che sia un account con il minimo dei permessi.
 8. **Il limite per IP vale anche per `/health`** e per le richieste che poi falliscono l'autenticazione: è voluto
    (protegge da tutto), ma con molti studenti dietro lo stesso IP scolastico 300/min è il primo limite che si incontra.
-9. **Login a ClasseViva ogni 90 minuti.** Classeviva.py considera scaduta una sessione dopo
-   `TEMPO_CONNESSIONE` (5400 s) e rifà il login anche se ClasseViva la terrebbe buona: per ogni utente attivo è un login
-   (3 richieste) ogni ora e mezza. Prima di cambiarlo va misurata la durata vera delle sessioni ClasseViva.
+9. **La durata vera delle sessioni ClasseViva non è nota.** Le sessioni si tengono fino a
+   `CLASSEVIVA_SESSION_MAX_MINUTES` (240) invece dei 90 minuti della libreria; se durano meno, ogni tentativo con una
+   sessione già chiusa costa una richiesta e qualche decimo di secondo in più. Il valore va tarato con il log
+   (deploy/DEBUG.md). Ogni login fa ancora 3 richieste: la terza (`whoami`) servirebbe solo al primo, ma in
+   Classeviva.py è anche il controllo che la password sia giusta, e toglierla senza conoscere le risposte di ClasseViva
+   a una password sbagliata rischierebbe di non accorgersi più di una password cambiata.
 10. **Il worker non legge la bacheca tra le 21 e le 6:30.** Una variazione pubblicata la sera tardi per il giorno dopo
     arriva al primo giro della mattina (le notifiche push, comunque, di notte sono in silenzio fino alle 6:30).
 11. **I limiti verso ClasseViva sono stime.** Akamai non pubblica le sue soglie: i valori di

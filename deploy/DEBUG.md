@@ -58,6 +58,8 @@ Una riga tipica: `ClasseViva: 4xx=2 cache_mancante=40 cache_usata=95 login=12 ok
 | `429`, `bloccate` | ClasseViva ci limita / Akamai ci blocca: l'API si mette in pausa da sola |
 | `errori_rete` | timeout e connessioni fallite |
 | `rifiutate` | richieste non partite: pausa in corso oppure oltre i limiti (gli utenti ricevono `503`) |
+| `sessioni_lunghe_ok` | chiamate fatte con una sessione di più di 90 minuti: ognuna è un login risparmiato (o più) |
+| `sessioni_scadute` | sessioni che ClasseViva aveva già chiuso: si è rifatto il login e riprovato una volta |
 | `cache_usata`, `cache_vecchia`, `cache_mancante` | risposte dalla cache, dalla copia vecchia (ClasseViva non rispondeva), da ClasseViva |
 
 Se compare `in pausa ancora N s (...)` l'API non sta chiamando ClasseViva: le app mostrano i dati in cache o
@@ -72,6 +74,17 @@ Se compare `in pausa ancora N s (...)` l'API non sta chiamando ClasseViva: le ap
    `docker compose up -d`, la sera, quando nessuno usa l'app.
 
 Se invece `rifiutate` cresce senza 429 né blocchi, i limiti sono troppo stretti per il traffico: alzali poco alla volta.
+
+**Durata delle sessioni ClasseViva.** Ogni volta che ClasseViva aveva già chiuso una sessione il log dice dopo quanto:
+
+```bash
+docker compose logs --since 7d api | grep "chiusa da ClasseViva dopo" | grep -o "dopo [0-9]* minuti" | sort | uniq -c | sort -k2 -n
+```
+
+- quasi nessuna riga e tanti `sessioni_lunghe_ok`: le sessioni durano più di `CLASSEVIVA_SESSION_MAX_MINUTES`, che si
+  può alzare (per esempio a 480);
+- tante righe "tenuta oltre i 90 della libreria" con pochi minuti in più di 90: le sessioni durano poco, e ogni
+  tentativo a vuoto costa una richiesta: meglio `CLASSEVIVA_SESSION_MAX_MINUTES=90` (come la libreria).
 
 ## Notifiche push
 
