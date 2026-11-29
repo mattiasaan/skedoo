@@ -5,7 +5,7 @@ ClasseViva, la pipeline bacheca → OCR → variazioni, le notifiche push, la si
 anche **le scelte strutturali** fatte e cosa costano. Il riferimento rapido degli endpoint e dei formati di risposta
 resta [README.md](README.md); lo schema del database è in [db-schema.md](db-schema.md).
 
-Stato al 29/11/2026 (API `0.3.0`): 259 test, tutti verdi.
+Stato al 29/11/2026 (API `0.3.0`): 260 test, tutti verdi.
 
 ---
 
@@ -400,7 +400,8 @@ un giorno passato, un mese fuori dalla finestra, le assenze di tutto l'anno) res
 
 È spento di default: [scripts/check_overview.py](../scripts/check_overview.py) verifica con un account vero che
 l'overview contenga le stesse voci delle richieste di sempre (agenda dei prossimi e degli ultimi 30 giorni, registro di
-oggi, voti e assenze della finestra), stampando solo conteggi, id e nomi dei campi diversi. Prima prova, 29/11/2026, con
+oggi, voti e assenze della finestra), stampando solo conteggi, id e nomi dei campi diversi. Controlla anche
+la richiesta delle assenze per intervallo, che Profilo e Home usano con l'overview spento. Prima prova, 29/11/2026, con
 l'overview dei soli prossimi 30 giorni: agenda uguale (24 voci su 24), 236 ms contro 148 dell'agenda; con l'anno intero
 voti uguali tranne `weightFactor`, assenze uguali, ma 575 ms e 667 KB in memoria per utente, da qui la finestra di 60
 giorni invece dell'anno.

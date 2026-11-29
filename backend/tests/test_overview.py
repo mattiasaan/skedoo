@@ -217,6 +217,7 @@ def test_other_school_years_use_the_usual_request(client, auth, on, stale):
 class CheckUtente:
   """Per lo script: risposte separate e overview uguali, finché un test non cambia `overview_changes`."""
   overview_changes: dict = {}
+  range_misses_one = False
 
   def __init__(self, username, password):
     pass
@@ -237,6 +238,9 @@ class CheckUtente:
   async def assenze(self):
     return ABSENCES
 
+  async def assenze_da_a(self, da, a):
+    return conftest.dated(ABSENCES, da, a)[1:] if CheckUtente.range_misses_one else conftest.dated(ABSENCES, da, a)
+
   async def panoramica_da_a(self, da, a):
     raw = conftest.overview_of(da, a)
     return {key: value for key, value in {**raw, **CheckUtente.overview_changes}.items() if value is not None}
@@ -249,13 +253,14 @@ def check(monkeypatch, today):
   from scripts import check_overview
   monkeypatch.setattr(library, "Utente", CheckUtente)
   CheckUtente.overview_changes = {}
+  CheckUtente.range_misses_one = False
   return lambda: asyncio.run(check_overview.check("S123X", "segreta"))
 
 
 def test_check_script_says_when_everything_matches(check, capsys):
   assert check() == 0
   out = capsys.readouterr().out
-  assert "Tutto uguale" in out and out.count("  uguali") == 5  # agenda prossima e passata, registro, voti, assenze
+  assert "Tutto uguale" in out and out.count("  uguali") == 6  # agenda prossima e passata, registro, voti, assenze x2
   assert "Finestra dell'overview: 2026-09-06 - 2026-11-04" in out and " KB, in memoria " in out
   assert out.count("voci con la richiesta di sempre") == 3  # quanti voti e quante assenze no
 
@@ -278,3 +283,9 @@ def test_check_script_ignores_the_weight_and_notices_missing_events(check, capsy
   assert check() == 1
   out = capsys.readouterr().out
   assert "weightFactor diverso" not in out and "assenze della finestra: l'overview non li contiene" in out
+
+def test_check_script_warns_when_the_absences_by_range_differ(check, capsys):
+  CheckUtente.range_misses_one = True  # Profilo e Home le usano anche con l'overview spento
+  assert check() == 1
+  out = capsys.readouterr().out
+  assert "ATTENZIONE" in out and "Tutto uguale nell'overview" in out

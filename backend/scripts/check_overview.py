@@ -5,6 +5,8 @@ ai prossimi 30) deve contenere, con gli stessi valori nei campi che Skedoo usa:
 - le stesse voci dell'agenda (agendav2) per i prossimi 30 giorni e per gli ultimi 30;
 - lo stesso registro di oggi;
 - gli stessi voti e le stesse assenze, tra quelli dell'anno, con la data nella finestra.
+Controlla anche la richiesta delle assenze per intervallo (`assenze_da_a`), che Profilo e Home usano per gli ultimi 30
+giorni quando l'overview è spento: deve dare le stesse assenze di quelle dell'anno con la data in quei giorni.
 Per filtrare usa le stesse funzioni dell'app. Stampa solo conteggi, id e nomi dei campi diversi, mai il contenuto
 (compiti, docenti, argomenti); di voti e assenze nemmeno quanti sono, solo le voci che mancano e i campi diversi.
 
@@ -12,8 +14,8 @@ Dalla cartella backend:
 
     python -m scripts.check_overview --username S1234567X
 
-La password si chiede a terminale (oppure CLASSVIVA_PASSWORD). Fa 9 richieste a ClasseViva: login (3), agenda dei
-prossimi e degli ultimi 30 giorni, registro di oggi, voti, assenze e overview. Conviene provarlo più di una volta, in
+La password si chiede a terminale (oppure CLASSVIVA_PASSWORD). Fa 10 richieste a ClasseViva: login (3), agenda dei
+prossimi e degli ultimi 30 giorni, registro di oggi, voti, assenze dell'anno e degli ultimi 30 giorni, overview. Conviene provarlo più di una volta, in
 giorni di scuola con compiti e verifiche in agenda e nel pomeriggio, quando il registro di oggi è già firmato.
 """
 import argparse
@@ -116,6 +118,9 @@ async def check(username: str, password: str) -> int:
     lessons = await timings.run("registro di oggi", user.lezioni_giorno(today.isoformat()))
     grades = await timings.run("voti dell'anno", user.voti(school_year))
     absences = await timings.run("assenze dell'anno", user.assenze(), without_absence_reasons)
+    recent = (span[0], today)  # = recentRange del frontend
+    recent_absences = await timings.run("assenze degli ultimi 30 giorni",
+                                        user.assenze_da_a(*(d.isoformat() for d in recent)), without_absence_reasons)
     raw = overview.keep(await timings.run("overview della finestra", user.panoramica_da_a(*overview.args(span)),
                                           overview.keep))
   except Exception as exc:  # il messaggio può contenere la risposta di ClasseViva: solo il tipo
@@ -143,12 +148,18 @@ async def check(username: str, password: str) -> int:
       continue
     results.append(compare(name, overview.dated_between(usual, *span), raw[key], fields, totals=False))
   print("  (il peso dei voti, weightFactor, non si confronta: l'overview lo scrive diverso e al Galilei non conta)")
+  print("\nSenza overview:")
+  range_ok = compare("assenze degli ultimi 30 giorni, richiesta per intervallo",
+                     overview.dated_between(absences, *recent), recent_absences, ABSENCE_FIELDS, totals=False)
   timings.print()
 
+  if not range_ok:
+    print("\nATTENZIONE: le assenze per intervallo sono diverse da quelle dell'anno. Profilo e Home le usano anche con "
+          "l'overview spento: va sistemato.")
   if all(results):
-    print("\nTutto uguale. Se lo è anche in altri giorni, puoi attivare CLASSEVIVA_OVERVIEW=true.")
-    return 0
-  print("\nCi sono differenze: lascia CLASSEVIVA_OVERVIEW=false.")
+    print("\nTutto uguale nell'overview. Se lo è anche in altri giorni, puoi attivare CLASSEVIVA_OVERVIEW=true.")
+    return 0 if range_ok else 1
+  print("\nCi sono differenze nell'overview: lascia CLASSEVIVA_OVERVIEW=false.")
   return 1
 
 
