@@ -73,6 +73,12 @@ services:
       VAPID_SUBJECT: ${VAPID_SUBJECT:-https://${API_DOMAIN}}
       PUSH_QUIET_START: ${PUSH_QUIET_START:-22:00}
       PUSH_QUIET_END: ${PUSH_QUIET_END:-06:30}
+      # richieste a ClasseViva per tutto il server (backend/app/upstream.py): vuoto = valori di default
+      UPSTREAM_RATE_PER_SECOND: ${UPSTREAM_RATE_PER_SECOND:-5}
+      UPSTREAM_BURST: ${UPSTREAM_BURST:-15}
+      UPSTREAM_MAX_CONCURRENT: ${UPSTREAM_MAX_CONCURRENT:-6}
+      UPSTREAM_LOGINS_PER_MINUTE: ${UPSTREAM_LOGINS_PER_MINUTE:-30}
+      UPSTREAM_MAX_WAIT_SECONDS: ${UPSTREAM_MAX_WAIT_SECONDS:-8}
     volumes:
       - app-data:/app/data:ro  # l'API legge soltanto le variazioni scritte dal worker
     ports:

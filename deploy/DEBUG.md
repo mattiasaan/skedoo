@@ -37,6 +37,42 @@ curl -s https://$(grep ^API_DOMAIN .env | cut -d= -f2)/health                   
 docker compose restart api                  # riavvio (le sessioni sono in memoria: gli utenti rifanno il login)
 ```
 
+## Richieste a ClasseViva
+
+Tutte le richieste a ClasseViva partono dall'IP di questo Pi, per tutti gli utenti, e ClasseViva è dietro Akamai
+(anti-bot). L'API ha dei limiti propri e, ogni 5 minuti, scrive una riga con quello che è successo (nessun dato
+personale). Spiegazione completa: [ARCHITETTURA.md, §6](../backend/docs/ARCHITETTURA.md#limiti-verso-classeviva-upstreampy).
+
+```bash
+docker compose logs --since 2h api | grep "ClasseViva"     # le righe dei contatori, pause e blocchi
+docker compose logs --since 24h api | grep -E "BLOCCATO|429|non risponde"   # solo i problemi
+```
+
+Una riga tipica: `ClasseViva: 4xx=2 cache_mancante=40 cache_usata=95 login=12 ok=118 richieste=120`.
+
+| Voce | Cosa conta (negli ultimi 5 minuti) |
+|---|---|
+| `richieste` | richieste HTTP partite verso ClasseViva (un login ne fa 3) |
+| `login` | login iniziati |
+| `ok`, `4xx`, `5xx` | esito delle risposte (`4xx` comprende le sessioni scadute, normali) |
+| `429`, `bloccate` | ClasseViva ci limita / Akamai ci blocca: l'API si mette in pausa da sola |
+| `errori_rete` | timeout e connessioni fallite |
+| `rifiutate` | richieste non partite: pausa in corso oppure oltre i limiti (gli utenti ricevono `503`) |
+| `cache_usata`, `cache_vecchia`, `cache_mancante` | risposte dalla cache, dalla copia vecchia (ClasseViva non rispondeva), da ClasseViva |
+
+Se compare `in pausa ancora N s (...)` l'API non sta chiamando ClasseViva: le app mostrano i dati in cache o
+"ClasseViva non risponde". La pausa finisce da sola.
+
+**Se compare "ClasseViva BLOCCATO"** (Akamai rifiuta l'IP del Pi):
+
+1. non riavviare l'API sperando che passi: la pausa riparte da capo e tutti rifanno il login;
+2. controlla se il sito risponde dal Pi: `curl -s -o /dev/null -w "%{http_code}\n" -A "Mozilla/5.0" https://web.spaggiari.eu/home/app/default/login.php`
+   (curl può essere respinto anche quando l'API funziona: fa fede soprattutto la riga dei contatori);
+3. se il blocco si ripete, abbassa `UPSTREAM_RATE_PER_SECOND` e `UPSTREAM_LOGINS_PER_MINUTE` in `.env` e applica con
+   `docker compose up -d`, la sera, quando nessuno usa l'app.
+
+Se invece `rifiutate` cresce senza 429 né blocchi, i limiti sono troppo stretti per il traffico: alzali poco alla volta.
+
 ## Notifiche push
 
 ```bash
@@ -116,7 +152,7 @@ docker compose exec db psql -U skedoo -c "select * from lessons where class_id =
 ```bash
 docker compose config --services            # servizi attivi con i COMPOSE_PROFILES del .env
 grep -E "^(COMPOSE_PROFILES|API_DOMAIN|CORS_ORIGINS|OCR_URL)=" .env      # impostazioni principali (niente segreti)
-docker compose exec api env | grep -E "^(ENVIRONMENT|ALLOWED_HOSTS|PUSH_|VAPID_SUBJECT|TZ)"   # cosa vede l'API
+docker compose exec api env | grep -E "^(ENVIRONMENT|ALLOWED_HOSTS|PUSH_|UPSTREAM_|VAPID_SUBJECT|TZ)"   # cosa vede l'API
 ```
 
 Non incollare in chat o negli issue l'output completo di `docker compose config` o di `env`: contiene i segreti.
