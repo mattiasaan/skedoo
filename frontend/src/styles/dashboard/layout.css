@@ -230,8 +230,10 @@
   text-align: left;
 }
 
-.notifications__popover li button:hover {
-  background: var(--surface);
+@media (hover: hover) {
+  .notifications__popover li button:hover {
+    background: var(--surface);
+  }
 }
 
 .notifications__popover li small {
@@ -309,8 +311,10 @@
   transition: color 160ms ease, background-color 160ms ease;
 }
 
-.bottom-nav__item:hover {
-  color: var(--text-2);
+@media (hover: hover) {
+  .bottom-nav__item:hover {
+    color: var(--text-2);
+  }
 }
 
 .bottom-nav__item--active {

@@ -212,7 +212,7 @@
   border-radius: 12px;
   background: var(--inset);
   color: var(--text);
-  font-size: 15px;
+  font-size: 16px; /* 16px: iOS non fa zoom quando si tocca il menu */
   appearance: none;
   text-overflow: ellipsis;
 }
@@ -371,8 +371,10 @@
   transition: border-color 160ms ease;
 }
 
-.subject-card:hover {
-  border-color: var(--border-strong);
+@media (hover: hover) {
+  .subject-card:hover {
+    border-color: var(--border-strong);
+  }
 }
 
 .subject-card--low {

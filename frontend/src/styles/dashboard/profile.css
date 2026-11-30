@@ -62,8 +62,10 @@
   cursor: pointer;
 }
 
-.profile-card__switch:hover {
-  border-color: var(--accent);
+@media (hover: hover) {
+  .profile-card__switch:hover {
+    border-color: var(--accent);
+  }
 }
 
 .profile-card__linked .status-dot {
@@ -232,8 +234,10 @@
   border-top: 1px solid var(--border);
 }
 
-button.settings-row:hover {
-  background: rgba(255, 255, 255, 0.02);
+@media (hover: hover) {
+  button.settings-row:hover {
+    background: rgba(255, 255, 255, 0.02);
+  }
 }
 
 .settings-row__icon {
@@ -400,8 +404,10 @@ button.settings-row:hover {
   font-weight: 700;
 }
 
-.logout-button:hover:not(:disabled) {
-  background: rgba(219, 107, 114, 0.14);
+@media (hover: hover) {
+  .logout-button:hover:not(:disabled) {
+    background: rgba(219, 107, 114, 0.14);
+  }
 }
 
 /* ---------- link ai documenti legali ---------- */
@@ -420,6 +426,8 @@ button.settings-row:hover {
   text-underline-offset: 3px;
 }
 
-.profile-legal a:hover {
-  color: var(--text-2);
+@media (hover: hover) {
+  .profile-legal a:hover {
+    color: var(--text-2);
+  }
 }

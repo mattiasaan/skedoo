@@ -10,7 +10,7 @@ import '../styles/auth.css'
 function classTitle(option) {
 	const name = classDisplayName(option.nome)
 	const [number, ...section] = name.split(' ')
-	return section.length ? `${number} Sezione ${section.join(' ')}` : name
+	return section.length ? `${number} sezione ${section.join(' ')}` : name
 }
 
 function classSubtitle(option) {
@@ -130,7 +130,7 @@ function SchoolSetup({ initialClassId, onDone, onCancel }) {
 
 				<button className="auth-submit" disabled={!selected} type="submit">
 					<Icon name="check" size={18} />
-					<span>Completa Configurazione ed Entra</span>
+					<span>Conferma ed entra</span>
 				</button>
 				{onCancel && (
 					<button className="auth-secondary" onClick={onCancel} type="button">Annulla</button>

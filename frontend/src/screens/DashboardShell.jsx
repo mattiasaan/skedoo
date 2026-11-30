@@ -68,7 +68,7 @@ function useTaskFlags(toast) {
 	const toggleSaved = useCallback((key) => {
 		const wasSaved = Boolean(savedTasks[key])
 		setSaved(key, !wasSaved)
-		toast(wasSaved ? 'Rimosso dai salvati' : 'Salvato: lo ritrovi in Compiti & Verifiche', {
+		toast(wasSaved ? 'Rimosso dai salvati' : 'Salvato: lo ritrovi in Compiti e verifiche', {
 			action: { label: 'Annulla', onClick: () => setSaved(key, wasSaved) },
 		})
 	}, [savedTasks, setSaved, toast])

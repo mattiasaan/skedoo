@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Icon } from './Icon.jsx'
 
-/** Titolo di sezione: "Orario di Oggi ............ 5 ore previste" */
+/** Titolo di sezione: "Orario di oggi ............ 5 ore previste" */
 export function SectionHeading({ id, icon, title, aside, kicker = false }) {
 	return (
 		<div className={`section-heading${kicker ? ' section-heading--kicker' : ''}`}>

@@ -72,7 +72,7 @@ export function buildDayLessons(schedule, date, changes = []) {
 export function periodLabel(lesson) {
 	const hours = (lesson.ore ?? []).filter((hour) => hour != null)
 	if (!hours.length) return ''
-	return hours.length === 1 ? `${hours[0]}ª Ora` : `${hours[0]}ª–${hours.at(-1)}ª Ora`
+	return hours.length === 1 ? `${hours[0]}ª ora` : `${hours[0]}ª–${hours.at(-1)}ª ora`
 }
 
 /** done | current | upcoming, in base all'ora attuale (solo per il giorno di oggi). */

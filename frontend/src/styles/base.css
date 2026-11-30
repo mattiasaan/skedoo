@@ -148,9 +148,11 @@ a {
   transition: border-color 160ms ease, color 160ms ease, background-color 160ms ease;
 }
 
-.icon-button:hover {
-  border-color: var(--border-strong);
-  color: var(--text);
+@media (hover: hover) {
+  .icon-button:hover {
+    border-color: var(--border-strong);
+    color: var(--text);
+  }
 }
 
 .link-button {
@@ -166,8 +168,10 @@ a {
   white-space: nowrap;
 }
 
-.link-button:hover {
-  color: var(--accent-bright);
+@media (hover: hover) {
+  .link-button:hover {
+    color: var(--accent-bright);
+  }
 }
 
 .badge {

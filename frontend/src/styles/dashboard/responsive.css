@@ -620,9 +620,11 @@
     text-align: left;
   }
 
-  .sidebar__item:hover {
-    background: var(--surface);
-    color: var(--text-2);
+  @media (hover: hover) {
+    .sidebar__item:hover {
+      background: var(--surface);
+      color: var(--text-2);
+    }
   }
 
   .sidebar__item--active {

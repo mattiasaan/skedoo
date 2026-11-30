@@ -162,7 +162,7 @@ function AttendanceCard() {
 
 	return (
 		<section className="home-section" aria-labelledby="attendance-heading">
-			<SectionHeading aside={<LinkButton onClick={() => navigate('profilo/assenze')}>Vedi dettagli</LinkButton>} icon="pulse" id="attendance-heading" title="Presenze & Registro" />
+			<SectionHeading aside={<LinkButton onClick={() => navigate('profilo/assenze')}>Vedi dettagli</LinkButton>} icon="pulse" id="attendance-heading" title="Presenze e assenze" />
 			{absences.loading && <Skeleton height={120} lines={1} />}
 			{absences.error && !absences.data && <ErrorMessage error={absences.error} onRetry={absences.reload} title="Presenze non disponibili" />}
 			{summary && (

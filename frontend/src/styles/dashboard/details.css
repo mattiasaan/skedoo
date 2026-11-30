@@ -124,8 +124,10 @@
   margin-top: 0;
 }
 
-.related-link:hover {
-  border-color: var(--accent-line);
+@media (hover: hover) {
+  .related-link:hover {
+    border-color: var(--accent-line);
+  }
 }
 
 .related-link > svg:first-child {
@@ -309,8 +311,10 @@
   text-align: left;
 }
 
-.detail-primary:hover {
-  border-color: var(--accent);
+@media (hover: hover) {
+  .detail-primary:hover {
+    border-color: var(--accent);
+  }
 }
 
 .detail-primary > svg {

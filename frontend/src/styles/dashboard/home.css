@@ -109,9 +109,11 @@
   color: var(--muted);
 }
 
-.change-alert__close:hover {
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--text);
+@media (hover: hover) {
+  .change-alert__close:hover {
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text);
+  }
 }
 
 /* ---------- bacheca (altre scuole) ---------- */
@@ -153,8 +155,10 @@
   font-weight: 700;
 }
 
-.board-card__read:hover {
-  background: color-mix(in srgb, var(--accent) 20%, transparent);
+@media (hover: hover) {
+  .board-card__read:hover {
+    background: color-mix(in srgb, var(--accent) 20%, transparent);
+  }
 }
 
 /* ---------- prossima lezione ---------- */
@@ -168,8 +172,10 @@
   transition: border-color 160ms ease, transform 160ms ease;
 }
 
-.next-lesson:hover {
-  border-color: var(--border-strong);
+@media (hover: hover) {
+  .next-lesson:hover {
+    border-color: var(--border-strong);
+  }
 }
 
 .next-lesson--changed {
@@ -321,9 +327,11 @@
   font-weight: 600;
 }
 
-.show-more:hover {
-  border-color: var(--accent-line);
-  color: var(--accent-text);
+@media (hover: hover) {
+  .show-more:hover {
+    border-color: var(--accent-line);
+    color: var(--accent-text);
+  }
 }
 
 .lesson-row {
@@ -342,8 +350,10 @@
   transition: border-color 160ms ease, background-color 160ms ease;
 }
 
-.lesson-row:hover {
-  border-color: var(--border-strong);
+@media (hover: hover) {
+  .lesson-row:hover {
+    border-color: var(--border-strong);
+  }
 }
 
 .lesson-row__time {
@@ -470,8 +480,10 @@
   transition: border-color 160ms ease;
 }
 
-.task-card:hover {
-  border-color: var(--border-strong);
+@media (hover: hover) {
+  .task-card:hover {
+    border-color: var(--border-strong);
+  }
 }
 
 .task-card__meta {
@@ -552,8 +564,10 @@
   font-weight: 700;
 }
 
-.task-toggle:hover {
-  background: color-mix(in srgb, var(--accent) 20%, transparent);
+@media (hover: hover) {
+  .task-toggle:hover {
+    background: color-mix(in srgb, var(--accent) 20%, transparent);
+  }
 }
 
 .task-toggle--done {
@@ -562,8 +576,10 @@
   color: var(--on-accent);
 }
 
-.task-toggle--done:hover {
-  background: var(--accent);
+@media (hover: hover) {
+  .task-toggle--done:hover {
+    background: var(--accent);
+  }
 }
 
 .task-toggle--large {
@@ -585,9 +601,11 @@
   color: var(--muted);
 }
 
-.bookmark-toggle:hover {
-  background: var(--surface-2);
-  color: var(--text);
+@media (hover: hover) {
+  .bookmark-toggle:hover {
+    background: var(--surface-2);
+    color: var(--text);
+  }
 }
 
 .bookmark-toggle--saved {
@@ -618,8 +636,10 @@
   transition: border-color 160ms ease;
 }
 
-.overview-card:hover:not(:disabled) {
-  border-color: var(--border-strong);
+@media (hover: hover) {
+  .overview-card:hover:not(:disabled) {
+    border-color: var(--border-strong);
+  }
 }
 
 .overview-card:disabled {

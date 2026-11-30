@@ -87,8 +87,10 @@
   transition: border-color 160ms ease, background-color 160ms ease;
 }
 
-.week-day:hover {
-  border-color: var(--border-strong);
+@media (hover: hover) {
+  .week-day:hover {
+    border-color: var(--border-strong);
+  }
 }
 
 .week-day > span:first-child {
@@ -153,8 +155,10 @@
   font-weight: 600;
 }
 
-.month-day:hover {
-  background: var(--surface-2);
+@media (hover: hover) {
+  .month-day:hover {
+    background: var(--surface-2);
+  }
 }
 
 .month-day--outside {
@@ -248,8 +252,10 @@
   transition: border-color 160ms ease;
 }
 
-.agenda-lesson:hover {
-  border-color: var(--border-strong);
+@media (hover: hover) {
+  .agenda-lesson:hover {
+    border-color: var(--border-strong);
+  }
 }
 
 .agenda-lesson::before {
@@ -420,8 +426,10 @@
   transition: border-color 160ms ease;
 }
 
-.agenda-item:hover {
-  border-color: var(--border-strong);
+@media (hover: hover) {
+  .agenda-item:hover {
+    border-color: var(--border-strong);
+  }
 }
 
 .agenda-item::before {

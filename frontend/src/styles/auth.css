@@ -108,8 +108,10 @@
   font-size: 14px;
 }
 
-.auth-text-button:hover {
-  color: var(--accent-bright);
+@media (hover: hover) {
+  .auth-text-button:hover {
+    color: var(--accent-bright);
+  }
 }
 
 .input-wrap {
@@ -166,8 +168,10 @@
   color: var(--quiet);
 }
 
-.input-wrap__action:hover {
-  color: var(--text-2);
+@media (hover: hover) {
+  .input-wrap__action:hover {
+    color: var(--text-2);
+  }
 }
 
 .auth-notice {
@@ -220,8 +224,10 @@
   transition: background-color 160ms ease, transform 120ms ease, opacity 160ms ease;
 }
 
-.auth-submit:hover:not(:disabled) {
-  background: var(--accent-hover);
+@media (hover: hover) {
+  .auth-submit:hover:not(:disabled) {
+    background: var(--accent-hover);
+  }
 }
 
 .auth-submit:active:not(:disabled) {
@@ -276,10 +282,16 @@
   transition: border-color 160ms ease, box-shadow 160ms ease;
 }
 
-.choice-control:hover:not(:disabled),
 .choice-control--open {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+@media (hover: hover) {
+  .choice-control:hover:not(:disabled) {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
+  }
 }
 
 .choice-control__icon {
@@ -380,10 +392,16 @@
   cursor: pointer;
 }
 
-.choice-option:hover,
 .choice-option:focus-visible {
   outline: none;
   background: var(--surface-2);
+}
+
+@media (hover: hover) {
+  .choice-option:hover {
+    outline: none;
+    background: var(--surface-2);
+  }
 }
 
 .choice-option strong {
@@ -450,8 +468,10 @@
   text-underline-offset: 3px;
 }
 
-.auth-footer__links a:hover {
-  color: var(--text-2);
+@media (hover: hover) {
+  .auth-footer__links a:hover {
+    color: var(--text-2);
+  }
 }
 
 .auth-footer__copyright {

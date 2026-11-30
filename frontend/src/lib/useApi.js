@@ -7,10 +7,24 @@ const cache = new Map() // key -> { data, error, time, promise }
 const listeners = new Set()
 let version = 0 // cambia a ogni modifica della cache: fa ridisegnare chi la usa
 let generation = 0 // cambia solo quando la cache viene svuotata (logout, "Sincronizza")
+let wakeups = 0 // cambia quando l'app torna in primo piano o torna la rete: si ricontrollano i dati scaduti
 
 function notify() {
 	version += 1
 	listeners.forEach((listener) => listener())
+}
+
+// La PWA può restare aperta per ore: riaprendola si ricaricano i dati più vecchi di STALE_MS
+// (quelli ancora freschi restano in cache, quindi nessuna richiesta in più a ClasseViva)
+function wakeUp() {
+	if (document.visibilityState !== 'visible') return
+	wakeups += 1
+	notify()
+}
+
+if (typeof document !== 'undefined') {
+	document.addEventListener('visibilitychange', wakeUp)
+	window.addEventListener('online', wakeUp)
 }
 
 function subscribe(listener) {
@@ -58,14 +72,16 @@ export function clearApiCache() {
 export function useApi(key, fetcher) {
 	useSyncExternalStore(subscribe, () => version)
 	const currentGeneration = generation
+	const currentWakeup = wakeups
 
-	// si (ri)carica quando cambia la chiave o dopo uno svuotamento della cache con la schermata aperta
+	// si (ri)carica quando cambia la chiave, dopo uno svuotamento della cache con la schermata aperta
+	// e quando l'app torna in primo piano (solo se i dati sono scaduti: load() lo controlla da sé)
 	useEffect(() => {
 		if (key == null) return
 		load(key, fetcher).catch(() => {})
 		// fetcher cambia identità a ogni render: la chiave basta a identificare la richiesta
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [key, currentGeneration])
+	}, [key, currentGeneration, currentWakeup])
 
 	/** Richiede di nuovo i dati: la promessa vale true se l'aggiornamento è riuscito. */
 	const reload = useCallback(() => {
