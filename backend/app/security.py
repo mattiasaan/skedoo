@@ -150,8 +150,3 @@ def current_session(creds: HTTPAuthorizationCredentials | None = Depends(_bearer
   session = store.get(token.sid, token.username)
   rate_limit(f"user:{token.username.lower()}", get_settings().rate_limit_user)
   return ActiveSession(session, token.key, token.auth_time)
-
-
-def upstream_limit(session: ActiveSession = Depends(current_session)) -> None:
-  """Limite più stretto per gli endpoint che chiamano ClasseViva (voti, agenda)."""
-  rate_limit(f"upstream:{session.username.lower()}", get_settings().rate_limit_upstream)

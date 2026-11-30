@@ -10,11 +10,11 @@ from . import overview
 from .classeviva import ActiveSession
 from .config import get_settings
 from .errors import AppError
-from .security import current_session, upstream_limit
+from .security import current_session
 
 log = logging.getLogger("skedoo")
 
-router = APIRouter(prefix="/grades", tags=["Voti"], dependencies=[Depends(upstream_limit)])
+router = APIRouter(prefix="/grades", tags=["Voti"], dependencies=[Depends(current_session)])
 
 
 class GradeOut(BaseModel):

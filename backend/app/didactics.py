@@ -7,9 +7,9 @@ from pydantic import BaseModel
 
 from .classeviva import ActiveSession
 from .downloads import stream_file
-from .security import current_session, upstream_limit
+from .security import current_session
 
-router = APIRouter(prefix="/didattica", tags=["Didattica"], dependencies=[Depends(upstream_limit)])
+router = APIRouter(prefix="/didattica", tags=["Didattica"], dependencies=[Depends(current_session)])
 
 
 class MaterialOut(BaseModel):

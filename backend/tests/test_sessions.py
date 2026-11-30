@@ -10,7 +10,8 @@ import requests
 from classeviva import eccezioni
 
 from app import classeviva, upstream
-from app.classeviva import ActiveSession, CvSession, store
+from app.classeviva import ActiveSession, CvSession, ResponseCache, store
+from app.errors import AppError
 from app.security import decode_token
 from conftest import GRADES, SUBJECTS, login
 
@@ -194,3 +195,22 @@ def test_waiting_for_your_own_turn_leaves_the_server_slots_to_others(settings, m
       release.set()
 
   assert asyncio.run(run()) == ("veloce", "lenta", "veloce")
+
+
+def test_rate_limited_user_gets_the_copy_kept_in_memory(monkeypatch):
+  """Oltre RATE_LIMIT_UPSTREAM la risposta vecchia ancora conservata vale più di un 429."""
+  cache, now = ResponseCache(), [1000.0]
+  monkeypatch.setattr(classeviva.time, "monotonic", lambda: now[0])
+
+  async def fresh():
+    return "voti di prima"
+
+  async def limited():
+    raise AppError(429, "rate_limited", "Troppe richieste, riprova tra poco")
+
+  async def run():
+    await cache.get("S1111111X", "voti", ("26",), fresh)
+    now[0] += 10 * 60  # oltre i 5 minuti di fresco dei voti, dentro le 6 ore di conservazione
+    return await cache.get("S1111111X", "voti", ("26",), limited)
+
+  assert asyncio.run(run()) == "voti di prima"

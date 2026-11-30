@@ -114,7 +114,8 @@ backend/
     config.py        Settings (pydantic-settings) e controlli per la produzione
     errors.py        AppError e formato errori {"code", "message"}
     validation.py    controlli comuni (intervalli di date)
-    security.py      JWT, rate limiter, dipendenze current_session / upstream_limit
+    security.py      JWT, rate limiter, dipendenza current_session
+    debug.py         GET /debug/ocr: rapporto dell'OCR con un token che cambia ogni 7 giorni
     classeviva.py    sessioni ClasseViva: login, password cifrata, lock, cache, ri-login, pulizia, pseudonimi
     school.py        orari, variazioni e push solo per gli utenti dell'ITT Galilei
     db.py            modelli SQLAlchemy e engine
@@ -197,9 +198,9 @@ endpoint nuovo è protetto per costruzione.
 - `current_session` ([security.py](../app/security.py)): legge il Bearer, verifica il JWT, trova la sessione in memoria,
   applica il limite per utente (60/min) e restituisce un `ActiveSession`. È su **tutti** i router tranne il login.
   `test_only_login_and_health_are_open` scorre tutte le route e fallisce se ce n'è una aperta in più.
-- `upstream_limit`: limite in più (20/min per utente) per i router che chiamano ClasseViva (voti, agenda, assenze,
-  lezioni, bacheca, didattica). Dipende da `current_session`; FastAPI la risolve una sola volta per richiesta, quindi il
-  limite per utente non viene contato due volte.
+- limite sulle chiamate a ClasseViva (`RATE_LIMIT_UPSTREAM`, 20/min per utente): lo conta `CvSession._fetch`, quindi
+  solo le chiamate che partono davvero (le risposte dalla cache sono gratis). Superato, si usa la copia vecchia ancora
+  conservata (`STALE_OK`); senza copia, 429.
 - `require_push`: sul router `/push`, risponde 503 `push_disabled` se le notifiche non sono configurate.
 
 ### Errori
@@ -618,7 +619,7 @@ Poi `ocr_changes`:
   riconoscerla tra una lettura e l'altra.
 
 Endpoint: `/changes`, `/changes/entrate-uscite`, `/changes/cambi-aula`, tutti con `?classe=` obbligatorio e `?data=`
-facoltativo. Richiedono il login ma non chiamano ClasseViva (niente `upstream_limit`).
+facoltativo. Richiedono il login ma non chiamano ClasseViva (non contano per `RATE_LIMIT_UPSTREAM`).
 
 ### Il ciclo del worker ([run_periodic.py](../scripts/bacheca_fetch/run_periodic.py))
 

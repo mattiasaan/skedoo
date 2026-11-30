@@ -37,6 +37,8 @@ log = logging.getLogger("skedoo.bacheca_fetch")
 # faceva un login nuovo (3 richieste), 96 al giorno. Classeviva.py rifà da sola il login quando la sua sessione ha più
 # di 90 minuti; se ClasseViva la chiude prima, fetch_board se ne accorge (401/403) e rifà il login una volta.
 _session: dict[str, Any] = {}
+# perché è fallito l'ultimo giro (None = riuscito): run_periodic.py lo scrive nello stato del worker (GET /debug/ocr)
+last_error: str | None = None
 
 
 def forget_session() -> None:
@@ -274,17 +276,24 @@ def _environment() -> dict[str, str | None]:
   return values
 
 
+def _fail(message: str, code: int) -> int:
+  global last_error
+  last_error = message
+  print(message, file=sys.stderr)
+  return code
+
+
 async def main(argv: Sequence[str] | None = None) -> int:
+  global last_error
+  last_error = None
   env = _environment()
   if not ENV_FILE.is_file() and not (env.get("CLASSVIVA_USERNAME") and env.get("CLASSVIVA_PASSWORD")):
-    print(f"File .env non trovato: {ENV_FILE}", file=sys.stderr)
-    return 2
+    return _fail(f"File .env non trovato: {ENV_FILE}", 2)
   args = parse_args(argv, env)
   username = env.get("CLASSVIVA_USERNAME")
   password = env.get("CLASSVIVA_PASSWORD")
   if not username or not password:
-    print(f"Imposta CLASSVIVA_USERNAME e CLASSVIVA_PASSWORD in {ENV_FILE}.", file=sys.stderr)
-    return 2
+    return _fail(f"Imposta CLASSVIVA_USERNAME e CLASSVIVA_PASSWORD in {ENV_FILE}.", 2)
 
   try:
     user, board = await fetch_board(username, password)
@@ -295,8 +304,7 @@ async def main(argv: Sequence[str] | None = None) -> int:
     if removed:
       log.info("Allegati più vecchi di %s giorni cancellati: %s", FILE_RETENTION_DAYS, removed)
   except (RuntimeError, OSError, TypeError, ValueError) as exc:
-    print(f"Errore nel recupero della bacheca: {exc}", file=sys.stderr)
-    return 1
+    return _fail(f"Errore nel recupero della bacheca: {exc}", 1)
 
   print(
     f"Scaricati {len(board)} avvisi; trovati {len(matches)}; "

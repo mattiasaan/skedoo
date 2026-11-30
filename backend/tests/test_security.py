@@ -14,6 +14,8 @@ from app.security import limiter
 from conftest import login
 
 OPEN = {("POST", "/auth/login"), ("GET", "/health")}  # gli unici senza JWT
+# fuori da OpenAPI (include_in_schema=False), senza JWT ma con un token suo: senza, 404 (tests/test_debug.py)
+OWN_TOKEN = {("GET", "/debug/ocr")}
 
 
 def all_routes():
@@ -42,6 +44,7 @@ def test_only_login_and_health_are_open(client):
   """Un endpoint nuovo senza JWT fa fallire questo test."""
   open_ = {(m, p) for m, p in all_routes() if client.request(m, url(p)).status_code != 401}
   assert open_ == OPEN
+  assert all(client.request(m, p).status_code == 404 for m, p in OWN_TOKEN)
 
 
 VALID_K = base64.urlsafe_b64encode(bytes(32)).rstrip(b"=").decode()  # chiave AES ben formata
@@ -143,9 +146,11 @@ def test_user_rate_limit_is_per_user(client, settings, monkeypatch):
   assert client.get("/schedules/classes", headers=b).status_code == 200  # un altro utente non è toccato
 
 
-def test_upstream_limit_is_stricter_than_user_limit(client, auth, settings, monkeypatch):
-  monkeypatch.setattr(settings, "rate_limit_upstream", 2)
-  assert [client.get(p, headers=auth).status_code for p in ("/grades", "/agenda", "/grades")] == [200, 200, 429]
+def test_upstream_limit_counts_only_real_classeviva_calls(client, auth, settings, monkeypatch):
+  monkeypatch.setattr(settings, "rate_limit_upstream", 3)
+  # /grades chiede voti e materie (2); la seconda volta risponde la cache e non conta; /agenda è la terza
+  statuses = [client.get(p, headers=auth).status_code for p in ("/grades", "/grades", "/agenda", "/assenze")]
+  assert statuses == [200, 200, 200, 429]
   assert client.get("/schedules/classes", headers=auth).status_code == 200  # gli orari non chiamano ClasseViva
 
 

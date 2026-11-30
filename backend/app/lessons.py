@@ -9,9 +9,9 @@ from pydantic import BaseModel
 from . import overview
 from .classeviva import ActiveSession
 from .config import get_settings
-from .security import current_session, upstream_limit
+from .security import current_session
 
-router = APIRouter(prefix="/lezioni", tags=["Lezioni"], dependencies=[Depends(upstream_limit)])
+router = APIRouter(prefix="/lezioni", tags=["Lezioni"], dependencies=[Depends(current_session)])
 
 # LSF0 lezione, LSC0/LSS0 compresenza (es. sostegno): stessa ora di un'altra lezione
 COMPRESENZA = {"LSC0", "LSS0"}

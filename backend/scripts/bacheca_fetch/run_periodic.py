@@ -19,7 +19,7 @@ import asyncio
 import logging
 import os
 import signal
-from datetime import datetime, time
+from datetime import UTC, datetime, time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -67,6 +67,24 @@ def _now() -> time:
   return datetime.now(ZoneInfo(os.getenv("TIMEZONE", "Europe/Rome"))).time()
 
 
+def _timestamp() -> str:
+  return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+# ---------- stato per il debug ----------
+# worker.json accanto al file delle variazioni: com'è andato l'ultimo giro. Lo restituisce GET /debug/ocr
+# (app/debug.py) insieme al rapporto dell'OCR, così gli errori si vedono senza aprire i log del Pi.
+status: dict = {}
+
+
+def write_status(**changes) -> None:
+  status.update(changes)
+  try:
+    ocr_changes.write_json_atomic(ocr_changes.default_output().parent / "worker.json", status)
+  except Exception as exc:  # noqa: BLE001 - lo stato serve al debug: non deve mai fermare il worker
+    log.warning("Stato del worker non scritto: %s", exc)
+
+
 def _stop_event() -> asyncio.Event:
   event = asyncio.Event()
   loop = asyncio.get_running_loop()
@@ -96,10 +114,14 @@ def _fetch_args() -> list[str]:
 
 async def cycle(args: list[str], with_ocr: bool) -> None:
   """Un giro completo. Un errore imprevisto viene registrato ma non ferma il servizio: si riprova al giro dopo."""
+  status.clear()
+  write_status(giro_iniziato_il=_timestamp(), in_pausa=False, bacheca="in corso", ocr="in attesa" if with_ocr else "spento")
   try:
     await _cycle(args, with_ocr)
-  except Exception:  # noqa: BLE001 - un processo periodico non deve morire per un errore di un singolo giro
+  except Exception as exc:  # noqa: BLE001 - un processo periodico non deve morire per un errore di un singolo giro
     log.exception("Errore inatteso durante l'aggiornamento della bacheca; riprovo al prossimo ciclo")
+    status["errore_inatteso"] = f"{exc.__class__.__name__}: {exc}"
+  write_status(giro_finito_il=_timestamp())
 
 
 async def _cycle(args: list[str], with_ocr: bool) -> None:
@@ -107,13 +129,16 @@ async def _cycle(args: list[str], with_ocr: bool) -> None:
   result = await fetch_bacheca.main(args)
   if result:
     log.error("Fetch fallito con codice %s; riprovo al prossimo ciclo", result)
+    write_status(bacheca=f"errore (codice {result}): {fetch_bacheca.last_error}", ocr="non eseguito" if with_ocr else "spento")
     return
+  write_status(bacheca="ok", ocr="in corso" if with_ocr else "spento")
   if with_ocr:
     matches = args[args.index("--output") + 1]
     # l'OCR è lento (minuti per immagine) e sincrono: gira in un thread per non bloccare l'arresto
     code = await asyncio.to_thread(ocr_changes.main, ["--matches", matches])
     if code:
       log.error("Aggiornamento delle variazioni terminato con codice %s", code)
+    write_status(ocr="ok" if not code else f"codice {code}: dettagli nel rapporto dell'OCR")
 
 
 class Window:
@@ -135,6 +160,7 @@ class Window:
       log.info("Fuori dalla fascia %s-%s: nessuna richiesta a ClasseViva fino alle %s",
                self._fmt(self.start), self._fmt(self.end), self._fmt(self.start))
       fetch_bacheca.forget_session()  # domattina un login nuovo
+      write_status(in_pausa=True, in_pausa_dal=_timestamp(), fascia=f"{self._fmt(self.start)}-{self._fmt(self.end)}")
     self.paused = True
     return False
 

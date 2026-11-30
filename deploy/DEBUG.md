@@ -170,6 +170,25 @@ docker compose exec worker sh -c 'rm -f /app/data/bacheca_fetch/ocr/*.json' && d
 
 Con Gemini ogni cartellone riletto costa una richiesta della quota gratuita: svuota la cache solo se serve.
 
+### Da remoto: `GET /debug/ocr`
+
+Lo stesso, senza entrare nel Pi: un endpoint privato che risponde solo con il token della settimana. Il backend lo
+ricava da `JWT_SECRET` e lo cambia da solo ogni 7 giorni; per leggerlo (stampa anche i comandi pronti):
+
+```bash
+docker compose exec api python -m scripts.debug_token
+curl -s -H "X-Debug-Token: <token>" https://<API_DOMAIN>/debug/ocr | python3 -m json.tool | less
+```
+
+Dal browser va anche `https://<API_DOMAIN>/debug/ocr?token=<token>`, ma così il token finisce nel log delle
+richieste dell'API (resta sul Pi e scade comunque entro 7 giorni). Senza il token giusto la risposta è un 404 qualsiasi.
+
+| Campo | Cosa contiene |
+|---|---|
+| `worker` | l'ultimo giro: inizio e fine, esito della bacheca (con l'errore), esito dell'OCR, pausa notturna |
+| `rapporto` | ogni comunicazione e ogni immagine: la lettura completa dell'OCR, le voci con `sopra_la_soglia` (rispetto a `BACHECA_OCR_MIN_AFFIDABILITA`) e `mostrata`, il `motivo` delle immagini ignorate (data incerta), la `nota` di quelle sostituite da una comunicazione più recente o di un giorno passato, gli `errore` dell'OCR, e un `riepilogo` con i conteggi |
+| `mostrato` | `data.json`, cioè le variazioni che vedono gli utenti |
+
 ## Database
 
 ```bash
