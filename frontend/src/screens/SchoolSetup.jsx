@@ -128,6 +128,16 @@ function SchoolSetup({ initialClassId, onDone, onCancel }) {
 
 				{classes.error && <ErrorMessage error={classes.error} onRetry={classes.reload} title="Classi non disponibili" />}
 
+				<div className="auth-notice auth-notice--warning" role="note">
+					<Icon name="alert" size={16} />
+					<p>
+						<strong>Variazioni d'orario: verificale sempre.</strong> Cambi aula, entrate posticipate e uscite
+						anticipate sono letti in automatico dai cartelloni pubblicati in bacheca: possono contenere errori, essere
+						incompleti o arrivare in ritardo. Usali come promemoria e controlla sempre le comunicazioni ufficiali della
+						scuola.
+					</p>
+				</div>
+
 				<button className="auth-submit" disabled={!selected} type="submit">
 					<Icon name="check" size={18} />
 					<span>Conferma ed entra</span>

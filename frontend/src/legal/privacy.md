@@ -44,7 +44,7 @@ Quando apri una schermata, Skedoo legge da ClasseViva i dati che servono a mostr
 
 ### 2.3 Dati salvati sul tuo dispositivo
 
-Nel browser (localStorage, non cookie) Skedoo salva: il token di accesso, nome, cognome e scuola, la classe scelta e alcune preferenze (avvisi e notifiche push attivi, comunicazioni già lette, ultima sincronizzazione, colore dell'app); se aggiungi un secondo account (studente e genitore), anche il suo token e il suo profilo.
+Nel browser (localStorage, non cookie) Skedoo salva: il token di accesso, nome, cognome e scuola, la classe scelta e alcune preferenze (notifiche push attive, comunicazioni già lette, ultima sincronizzazione, colore dell'app); se aggiungi un secondo account (studente e genitore), anche il suo token e il suo profilo.
 
 Per aprirsi subito, l'app salva anche una **copia degli ultimi dati del registro che hai visto** (voti, agenda, assenze, comunicazioni, lezioni, orario e variazioni): all'avvio te li mostra mentre arrivano quelli aggiornati. La copia è separata per ogni account, contiene solo risposte degli ultimi 7 giorni e si **cancella quando esci dall'account o quando la sessione scade**. Come nella risposta del server, il motivo delle giustificazioni non c'è.
 

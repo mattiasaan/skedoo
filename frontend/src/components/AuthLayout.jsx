@@ -23,6 +23,8 @@ export function AuthLayout({ title = 'Bentornato!', subtitle, children }) {
 					<a href="#cookie">Cookie</a>
 					<span aria-hidden="true">•</span>
 					<a href="#termini">Termini di servizio</a>
+					<span aria-hidden="true">•</span>
+					<a href="https://github.com/mattiasaan/skedoo" rel="noopener noreferrer" target="_blank">Codice sorgente</a>
 				</nav>
 				<p className="auth-footer__copyright">
 					SKEDOO APPS © {new Date().getFullYear()} • NON AFFILIATO UFFICIALMENTE A GRUPPO SPAGGIARI PARMA

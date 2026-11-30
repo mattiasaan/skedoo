@@ -10,7 +10,7 @@ import { usePersistentFlags } from '../lib/data.js'
 import { initials, schoolDisplayName } from '../lib/format.js'
 import { syncPush } from '../lib/push.js'
 import { parseRoute, subjectPath } from '../lib/routes.js'
-import { readJson, writeJson } from '../lib/session.js'
+import { readJson, removeJson, writeJson } from '../lib/session.js'
 import { useToast } from '../lib/toast.js'
 import { openApiCache } from '../lib/useApi.js'
 import Agenda from './Agenda.jsx'
@@ -86,7 +86,6 @@ function DashboardShell({ user, classId, onLogout, onChangeClass, otherAccount, 
 	const [detail, setDetail] = useState(null)
 	const tasks = useTaskFlags(toast)
 	const [boardRead, setBoardRead] = usePersistentFlags('board-read')
-	const [alertsOn, setAlertsOnState] = useState(() => readJson('pref-alerts', true))
 	const isGalilei = Boolean(classId)
 
 	// ClasseViva segna come letta una circolare quando la si apre, ma l'elenco in cache non lo sa ancora
@@ -102,10 +101,8 @@ function DashboardShell({ user, classId, onLogout, onChangeClass, otherAccount, 
 		navigate(subjectPath(route.tab, name))
 	}, [navigate, route.tab])
 
-	const setAlertsOn = useCallback((value) => {
-		setAlertsOnState(value)
-		writeJson('pref-alerts', value)
-	}, [])
+	// gli avvisi della campanella non si spengono più: la vecchia preferenza sparisce dai dispositivi che l'avevano
+	useEffect(() => removeJson('pref-alerts'), [])
 
 	// notifiche push: preferenza per account, iscrizione per dispositivo. A ogni avvio, cambio di classe o di
 	// account il dispositivo si allinea (si iscrive con la classe giusta oppure si disiscrive)
@@ -134,8 +131,6 @@ function DashboardShell({ user, classId, onLogout, onChangeClass, otherAccount, 
 		...tasks,
 		isBoardRead,
 		markBoardRead,
-		alertsOn,
-		setAlertsOn,
 		pushOn,
 		setPushOn,
 		onLogout,
@@ -143,7 +138,7 @@ function DashboardShell({ user, classId, onLogout, onChangeClass, otherAccount, 
 		otherAccount,
 		onSwitchAccount,
 		onAddAccount,
-	}), [user, classId, isGalilei, navigate, openSubject, tasks, isBoardRead, markBoardRead, alertsOn, setAlertsOn, pushOn, setPushOn, onLogout, onChangeClass, otherAccount, onSwitchAccount, onAddAccount])
+	}), [user, classId, isGalilei, navigate, openSubject, tasks, isBoardRead, markBoardRead, pushOn, setPushOn, onLogout, onChangeClass, otherAccount, onSwitchAccount, onAddAccount])
 
 	const Screen = SCREENS[route.path] ?? Home
 	const school = schoolDisplayName(user?.scuola)

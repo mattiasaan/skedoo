@@ -18,7 +18,6 @@ Per funzionare, l'app salva alcune informazioni nella **memoria locale del brows
 | `skedoo:ultimo-accesso` | Codice personale e nome, solo se la sessione scade da sola: li ritrovi già inseriti e ti basta la password | Fino al nuovo accesso o al logout |
 | `skedoo:dati:<utente>` | Una copia degli ultimi dati del registro che hai visto (voti, agenda, assenze, comunicazioni, lezioni, orario e variazioni), per mostrarli subito all'avvio | Al massimo 7 giorni; cancellata quando esci dall'account o la sessione scade |
 | `skedoo:class:<utente>` | La classe che hai scelto (solo ITT Galilei) | Finché non cancelli i dati del sito |
-| `skedoo:<utente>:pref-alerts` | Se gli avvisi sono attivi | Finché non cancelli i dati del sito |
 | `skedoo:<utente>:pref-push` | Se hai attivato le notifiche push su questo dispositivo | Finché non cancelli i dati del sito |
 | `skedoo:<utente>:notifications-seen` | Quali comunicazioni hai già letto | Finché non cancelli i dati del sito |
 | `skedoo:<utente>:last-sync` | Data dell'ultima sincronizzazione | Finché non cancelli i dati del sito |

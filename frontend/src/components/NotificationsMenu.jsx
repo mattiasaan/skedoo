@@ -10,7 +10,7 @@ const MAX_BOARD_ITEMS = 6
 
 /** Campanella in alto: variazioni d'orario di oggi e circolari non lette. */
 export function NotificationsMenu() {
-	const { classId, openDetail, navigate, isBoardRead, alertsOn } = useApp()
+	const { classId, openDetail, navigate, isBoardRead } = useApp()
 	const changes = useChanges(classId)
 	const board = useBoard()
 	const [open, setOpen] = useState(false)
@@ -26,8 +26,7 @@ export function NotificationsMenu() {
 			.map((item) => ({ id: `board-${boardKey(item)}`, kind: 'board', title: item.categoria || 'Circolare', text: item.titolo, when: item.pubblicato_il, item })),
 	], [todayChanges, board.data, isBoardRead])
 
-	// preferenza "Avvisi" del Profilo: se spenta, niente contatore sulla campanella
-	const unseen = alertsOn ? items.filter((item) => !seen[item.id]).length : 0
+	const unseen = items.filter((item) => !seen[item.id]).length
 
 	useEffect(() => {
 		if (!open) return undefined

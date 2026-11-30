@@ -2,10 +2,11 @@ import { useMemo, useState } from 'react'
 import { MaterialCard } from '../components/Files.jsx'
 import { Icon } from '../components/Icon.jsx'
 import { ErrorMessage, LinkButton, SectionHeading, Skeleton, StateMessage } from '../components/ui.jsx'
+import { ApiError } from '../lib/api.js'
 import { useApp } from '../lib/appContext.js'
 import { useDidactics, useRecentAbsences } from '../lib/data.js'
 import { flattenMaterials, materialDetails } from '../lib/didactics.js'
-import { enablePush, pushSupport } from '../lib/push.js'
+import { disablePush, enablePush, pushSupport } from '../lib/push.js'
 import { classLabel, dateKey, formatDateTime, schoolDisplayName, schoolYear, titleCase } from '../lib/format.js'
 import { accountTypeLabel, readJson, writeJson } from '../lib/session.js'
 import { readAccent, setAccent } from '../lib/theme.js'
@@ -178,66 +179,78 @@ const PUSH_HINTS = {
 }
 
 function pushErrorMessage(error) {
-	if (error?.code === 'denied') return 'Permesso negato: le notifiche restano spente'
+	if (error?.code === 'denied' || error?.name === 'NotAllowedError') return 'Permesso negato: le notifiche restano spente'
 	if (error?.code === 'push_disabled') return 'Le notifiche push non sono ancora attive sul server'
-	return error?.message || 'Non è stato possibile attivare le notifiche, riprova'
+	// gli errori del server sono già in italiano; quelli del browser (servizio push, service worker) sono in inglese
+	if (error instanceof ApiError) return error.message
+	return 'Non è stato possibile attivare le notifiche: riprova tra poco'
 }
 
-/** Notifiche push del dispositivo: il permesso si chiede solo qui, dopo il clic. */
+/**
+ * Notifiche push del dispositivo: il permesso si chiede solo qui, dopo il clic. Iscrizione e disiscrizione richiedono
+ * qualche secondo (service worker, servizio push del browser, server): intanto l'interruttore è già nella posizione
+ * scelta, con una rotella, e la riga dice cosa sta succedendo.
+ */
 function PushRow() {
 	const { classId, pushOn, setPushOn } = useApp()
 	const toast = useToast()
-	const [busy, setBusy] = useState(false)
+	const [pending, setPending] = useState(null) // true: attivazione in corso, false: disattivazione in corso
 	const support = pushSupport()
 	const available = support === 'ok'
+	const busy = pending != null
 
 	async function toggle(value) {
-		if (!value) {
-			setPushOn(false) // la disiscrizione la fa DashboardShell (syncPush)
-			toast('Notifiche push disattivate su questo dispositivo', { tone: 'info' })
-			return
-		}
-		setBusy(true)
+		if (busy) return
+		setPending(value)
 		try {
-			await enablePush(classId)
-			setPushOn(true)
-			toast(`Notifiche attive: ti avvisiamo quando cambia l'orario della ${classLabel(classId)}`)
+			if (value) {
+				await enablePush(classId)
+				setPushOn(true)
+				toast(`Notifiche attive: ti avvisiamo quando cambia l'orario della ${classLabel(classId)}`)
+			} else {
+				await disablePush()
+				setPushOn(false)
+				toast('Notifiche push disattivate su questo dispositivo', { tone: 'info' })
+			}
 		} catch (error) {
-			toast(pushErrorMessage(error), { tone: 'error' })
+			if (value) {
+				toast(pushErrorMessage(error), { tone: 'error' })
+			} else {
+				setPushOn(false) // spente comunque: DashboardShell (syncPush) riprova a cancellare l'iscrizione al prossimo avvio
+				toast('Notifiche push disattivate su questo dispositivo', { tone: 'info' })
+			}
 		} finally {
-			setBusy(false)
+			setPending(null)
 		}
 	}
 
+	const hint = pending === true ? 'Attivazione in corso, può volerci qualche secondo…'
+		: pending === false ? 'Disattivazione in corso…' : PUSH_HINTS[support]
+
 	return (
-		<label className={`settings-row${available ? '' : ' settings-row--disabled'}`}>
+		<label aria-busy={busy} className={`settings-row${available ? '' : ' settings-row--disabled'}`}>
 			<span className="settings-row__icon settings-row__icon--plain"><Icon name="bell" size={19} /></span>
 			<span className="settings-row__copy">
 				<strong>Notifiche push su questo dispositivo</strong>
-				<small>{PUSH_HINTS[support]}</small>
+				<small aria-live="polite">{hint}</small>
 			</span>
 			<input
-				checked={available && pushOn}
+				checked={available && (pending ?? pushOn)}
 				className="switch__input"
 				disabled={!available || busy}
 				onChange={(event) => toggle(event.target.checked)}
 				type="checkbox"
 			/>
-			<span className="switch" aria-hidden="true"><span /></span>
+			<span className={`switch${busy ? ' switch--busy' : ''}`} aria-hidden="true"><span /></span>
 		</label>
 	)
 }
 
 function SettingsSection() {
-	const { isGalilei, classId, onChangeClass, alertsOn, setAlertsOn } = useApp()
+	const { isGalilei, classId, onChangeClass } = useApp()
 	const toast = useToast()
 	const [lastSync, setLastSync] = useState(() => readJson('last-sync', null))
 	const [accent, setAccentState] = useState(readAccent)
-
-	function toggleAlerts(value) {
-		setAlertsOn(value)
-		toast(value ? 'Avvisi attivati' : 'Avvisi disattivati: la campanella non mostrerà il contatore', { tone: 'info' })
-	}
 
 	function syncNow() {
 		const date = new Date()
@@ -261,15 +274,6 @@ function SettingsSection() {
 			<SectionHeading icon="gear" id="settings-heading" title="Impostazioni e notifiche" />
 			<div className="settings-card">
 				<AccountRow />
-				<label className="settings-row">
-					<span className="settings-row__icon settings-row__icon--plain"><Icon name="swap" size={19} /></span>
-					<span className="settings-row__copy">
-						<strong>Avvisi su cambi d'orario e supplenze</strong>
-						<small>Mostra il badge delle notifiche quando cambia l'orario o arriva una circolare</small>
-					</span>
-					<input checked={alertsOn} className="switch__input" onChange={(event) => toggleAlerts(event.target.checked)} type="checkbox" />
-					<span className="switch" aria-hidden="true"><span /></span>
-				</label>
 				{isGalilei && <PushRow />}
 				<div className="settings-row settings-row--static">
 					<span className="settings-row__icon"><Icon name="palette" size={18} /></span>
@@ -339,6 +343,8 @@ function Profile() {
 						<a href="#cookie">Cookie</a>
 						<span aria-hidden="true">•</span>
 						<a href="#termini">Termini di servizio</a>
+						<span aria-hidden="true">•</span>
+						<a href="https://github.com/mattiasaan/skedoo" rel="noopener noreferrer" target="_blank">Codice sorgente</a>
 					</nav>
 				</div>
 			</div>
