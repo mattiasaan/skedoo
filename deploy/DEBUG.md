@@ -15,7 +15,7 @@ vcgencmd measure_temp                 # temperatura del Pi (sopra 80 °C rallent
 
 ## Log
 
-`-f` segue il log dal vivo (esci con Ctrl+C), `--tail 100` mostra le ultime 100 righe e `--since 1h` l'ultima ora.
+`-f` segue il log dal vivo (si esce con Ctrl+C), `--tail 100` mostra le ultime 100 righe e `--since 1h` l'ultima ora.
 
 ```bash
 docker compose logs -f api                  # API: richieste, errori, notifiche push
@@ -68,13 +68,13 @@ Se compare `in pausa ancora N s (...)` l'API non sta chiamando ClasseViva: le ap
 
 **Se compare "ClasseViva BLOCCATO"** (Akamai rifiuta l'IP del Pi):
 
-1. non riavviare l'API sperando che passi: la pausa riparte da capo e tutti rifanno il login;
-2. controlla se il sito risponde dal Pi: `curl -s -o /dev/null -w "%{http_code}\n" -A "Mozilla/5.0" https://web.spaggiari.eu/home/app/default/login.php`
+1. riavviare l'API non aiuta: la pausa riparte da capo e tutti rifanno il login;
+2. per vedere se il sito risponde dal Pi: `curl -s -o /dev/null -w "%{http_code}\n" -A "Mozilla/5.0" https://web.spaggiari.eu/home/app/default/login.php`
    (curl può essere respinto anche quando l'API funziona: fa fede soprattutto la riga dei contatori);
-3. se il blocco si ripete, abbassa `UPSTREAM_RATE_PER_SECOND` e `UPSTREAM_LOGINS_PER_MINUTE` in `.env` e applica con
-   `docker compose up -d`, la sera, quando nessuno usa l'app.
+3. se il blocco si ripete, si abbassano `UPSTREAM_RATE_PER_SECOND` e `UPSTREAM_LOGINS_PER_MINUTE` in `.env` e si applica
+   con `docker compose up -d`, la sera, quando nessuno usa l'app.
 
-Se invece `rifiutate` cresce senza 429 né blocchi, i limiti sono troppo stretti per il traffico: alzali poco alla volta.
+Se invece `rifiutate` cresce senza 429 né blocchi, i limiti sono troppo stretti per il traffico e vanno alzati poco alla volta.
 
 **Durata delle sessioni ClasseViva.** Ogni volta che ClasseViva aveva già chiuso una sessione il log dice dopo quanto:
 
@@ -93,17 +93,17 @@ docker compose logs --since 7d api | grep "chiusa da ClasseViva dopo" | grep -o 
 Compiti, materia e i giorni passati dell'Agenda), le lezioni di oggi e le assenze degli ultimi 30 giorni (Profilo e
 Home). Serve anche a capire se ci sono voti nuovi: finché non ce ne sono, la pagina Voti non richiede la lista
 dell'anno (al massimo ogni 6 ore sì). È spento finché non si verifica, con un account vero, che l'overview di ClasseViva
-contenga le stesse voci. Sul tuo computer, dalla cartella `backend`:
+contenga le stesse voci. La verifica si fa sul computer di sviluppo, dalla cartella `backend`:
 
 ```bash
 python -m scripts.check_overview --username S1234567X     # chiede la password; stampa solo conteggi e id
 ```
 
-Se dice "Tutto uguale" in più giorni di scuola (meglio nel pomeriggio, con compiti in agenda e lezioni firmate), metti
-`CLASSEVIVA_OVERVIEW=true` in `.env` e applica con `docker compose up -d` la sera. Se in produzione l'overview risponde
+Se dice "Tutto uguale" in più giorni di scuola (meglio nel pomeriggio, con compiti in agenda e lezioni firmate), si
+attiva con `CLASSEVIVA_OVERVIEW=true` in `.env` e `docker compose up -d`, la sera. Se in produzione l'overview risponde
 in modo inatteso, il log dice "Overview di ClasseViva non utilizzabile" e per un'ora si torna alle richieste separate.
 Se `voti_cambiati` è sempre vicino a `voti_invariati` (o più alto), l'overview scrive qualche campo dei voti in modo
-diverso dalla lista: rilancia lo script e guarda quale.
+diverso dalla lista: lo script, rilanciato, dice quale.
 
 ## Notifiche push
 
@@ -117,7 +117,7 @@ docker compose logs --since 24h api | grep -iE "notifiche push|servizio push|inv
 # classi con dispositivi iscritti
 docker compose exec api python -m scripts.send_test_push --elenco
 
-# notifica di prova all'ultimo dispositivo iscritto della classe (di solito il tuo)
+# notifica di prova all'ultimo dispositivo iscritto della classe (di solito quello di chi fa la prova)
 docker compose exec api python -m scripts.send_test_push 5J
 # ... a tutti i dispositivi della classe, con un testo a scelta
 docker compose exec api python -m scripts.send_test_push 5J --tutti --testo "Prova delle notifiche"
@@ -127,9 +127,9 @@ Esito della notifica di prova:
 
 | Messaggio | Significato |
 |---|---|
-| `consegnata al servizio push` | Partita: se non arriva, controlla le impostazioni di notifica del telefono e il "Non disturbare" |
-| `iscrizione scaduta (404/410)` | Il dispositivo ha revocato l'iscrizione: riattiva l'interruttore nel Profilo |
-| `403` | Chiavi VAPID cambiate dopo l'iscrizione: spegni e riaccendi l'interruttore nel Profilo |
+| `consegnata al servizio push` | Partita: se non arriva, il problema è nelle impostazioni di notifica del telefono o nel "Non disturbare" |
+| `iscrizione scaduta (404/410)` | Il dispositivo ha revocato l'iscrizione: va riattivato l'interruttore nel Profilo |
+| `403` | Chiavi VAPID cambiate dopo l'iscrizione: va spento e riacceso l'interruttore nel Profilo |
 | `Notifiche push spente` | Mancano `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` nel `.env`: `./init-env.sh`, poi `docker compose up -d` |
 
 ```bash
@@ -168,7 +168,7 @@ docker compose exec worker ls /app/data/bacheca_fetch/ocr
 docker compose exec worker sh -c 'rm -f /app/data/bacheca_fetch/ocr/*.json' && docker compose restart worker
 ```
 
-Con Gemini ogni cartellone riletto costa una richiesta della quota gratuita: svuota la cache solo se serve.
+Con Gemini ogni cartellone riletto costa una richiesta della quota gratuita: la cache va svuotata solo se serve.
 
 ### Da remoto: `GET /debug/ocr`
 
@@ -192,7 +192,7 @@ richieste dell'API (resta sul Pi e scade comunque entro 7 giorni). Senza il toke
 ## Database
 
 ```bash
-docker compose exec db psql -U skedoo                       # console SQL (esci con \q)
+docker compose exec db psql -U skedoo                       # console SQL (si esce con \q)
 docker compose exec db psql -U skedoo -c "\dt"              # tabelle
 docker compose exec db psql -U skedoo -c "select count(*) from classes;"   # classi importate
 docker compose exec db psql -U skedoo -c "select * from lessons where class_id = '5J' order by giorno, inizio;"
@@ -206,7 +206,7 @@ grep -E "^(COMPOSE_PROFILES|API_DOMAIN|CORS_ORIGINS|OCR_URL)=" .env      # impos
 docker compose exec api env | grep -E "^(ENVIRONMENT|ALLOWED_HOSTS|PUSH_|UPSTREAM_|VAPID_SUBJECT|TZ)"   # cosa vede l'API
 ```
 
-Non incollare in chat o negli issue l'output completo di `docker compose config` o di `env`: contiene i segreti.
+L'output completo di `docker compose config` o di `env` contiene i segreti: non va incollato in chat o negli issue.
 
 ## Aggiornare e riavviare
 

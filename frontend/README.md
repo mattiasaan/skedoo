@@ -73,7 +73,7 @@ public/
   data di oggi (agenda dei prossimi giorni, assenze recenti) usano `family`: finché manca la risposta di oggi si vede
   quella di ieri. In alto `SyncStatus` dice "Aggiornamento…" o, se il server non risponde, di quando sono i dati
   (toccandolo si riprova). "Sincronizza" usa `refreshApiCache()` (i dati restano visibili); logout e sessione scaduta
-  cancellano la copia (`forgetApiCache`). Se cambia la forma delle risposte dell'API, alza `VERSION` in `deviceCache.js`.
+  cancellano la copia (`forgetApiCache`). Un cambio nella forma delle risposte dell'API richiede di alzare `VERSION` in `deviceCache.js`.
 - **File dell'app.** Nella build il service worker tiene in copia `index.html` e `assets/` (elenco scritto dal plugin
   `skedoo-sw` in `vite.config.js`): `index.html` dalla rete, dalla copia solo se la rete non risponde entro 3 secondi;
   i file con l'hash nel nome sempre dalla copia. Le risposte dell'API non passano mai dalla copia.

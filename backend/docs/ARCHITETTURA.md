@@ -835,7 +835,7 @@ Strategia:
 
 ## 16. Limiti noti e punti di attenzione
 
-Cose emerse dall'analisi, verificate sul codice. Nessuna è un bug bloccante; alcune vanno tenute presenti quando il
+Limiti del design attuale, verificati sul codice. Nessuno è un bug bloccante; alcuni pesano di più man mano che il
 progetto cresce.
 
 1. **Nessuna migrazione del database.** `Base.metadata.create_all` crea solo le tabelle mancanti: aggiungere o

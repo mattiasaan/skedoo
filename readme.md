@@ -89,7 +89,7 @@ guida passo passo in [deploy/README.md](deploy/README.md).
 * Validazione input
 * Rate limiting
 
-Hai trovato una vulnerabilità? **Non aprire una issue pubblica**: segui [SECURITY.md](SECURITY.md) e usa la scheda **Security → Report a vulnerability**.
+Le vulnerabilità si segnalano in privato dalla scheda **Security → Report a vulnerability**, **mai in una issue pubblica**: dettagli in [SECURITY.md](SECURITY.md).
 
 # Contribuire
 
