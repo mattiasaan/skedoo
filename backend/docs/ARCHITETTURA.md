@@ -340,7 +340,9 @@ async CvSession.call(method, *args)
 ```
 
 - **un lock per sessione**: la `requests.Session` interna di `Utente` non è fatta per l'uso concorrente; utenti diversi
-  invece vanno in parallelo;
+  invece vanno in parallelo. Le chiamate dello stesso utente aspettano il proprio turno (`CvSession._turn`, un
+  `asyncio.Lock`) PRIMA di prendere un posto in `upstream.slot()`: all'apertura dell'app ognuno ne chiede diverse insieme,
+  e chi è in coda dietro una chiamata sua non occupa un posto di tutto il server né un thread;
 - **cache per utente** (`ResponseCache`), con chiave `(utente, metodo, argomenti)`: i dispositivi dello stesso account
   la condividono, e una risposta già in cache non fa nemmeno partire il login a ClasseViva del secondo dispositivo. La
   durata dipende dal dato (`FRESH_SECONDS`): 5 minuti per i voti, 10 per le assenze, 15 per agenda, bacheca e registro
@@ -421,7 +423,7 @@ quindi ogni singola richiesta HTTP, anche i tre passi del login fatti dentro Cla
 |---|---|---|
 | Budget di richieste | token bucket: media al secondo e picco; chi non trova un gettone aspetta il turno, oltre l'attesa massima `503 busy` | `UPSTREAM_RATE_PER_SECOND` (5), `UPSTREAM_BURST` (15), `UPSTREAM_MAX_WAIT_SECONDS` (8) |
 | Budget di login | un secondo bucket solo per l'inizio del login (`login.php`), fino a un terzo del minuto insieme | `UPSTREAM_LOGINS_PER_MINUTE` (30) |
-| Chiamate in corso | `upstream.slot()`, un `asyncio.Semaphore` attorno a ogni `to_thread` verso ClasseViva (attesa async, nessun thread occupato) | `UPSTREAM_MAX_CONCURRENT` (6) |
+| Chiamate in corso | `upstream.slot()`, un `asyncio.Semaphore` attorno a ogni `to_thread` verso ClasseViva (attesa async, nessun thread occupato), preso dopo il turno dell'utente | `UPSTREAM_MAX_CONCURRENT` (6) |
 | Blocco di Akamai | interruttore aperto 30 minuti, poi 1 ora, poi 2 (finché non torna una risposta buona); log `ERROR` "ClasseViva BLOCCATO" | — |
 | 429 | interruttore aperto per `Retry-After` (60 s se manca) | — |
 | Guasti | 5 errori 5xx o di rete in 60 secondi: interruttore aperto 1 minuto, raddoppia fino a 10 | — |

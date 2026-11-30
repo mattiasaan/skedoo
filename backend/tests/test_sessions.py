@@ -1,6 +1,7 @@
 """Sessioni ClasseViva tenute oltre i 90 minuti di Classeviva.py (CLASSEVIVA_SESSION_MAX_MINUTES)."""
 import asyncio
 import logging
+import threading
 import time
 from datetime import timedelta
 
@@ -9,7 +10,7 @@ import requests
 from classeviva import eccezioni
 
 from app import classeviva, upstream
-from app.classeviva import ActiveSession, store
+from app.classeviva import ActiveSession, CvSession, store
 from app.security import decode_token
 from conftest import GRADES, SUBJECTS, login
 
@@ -160,3 +161,36 @@ def test_downloads_never_use_long_sessions(client, auth, clock):
   clock(100)
   asyncio.run(session.connection())
   assert LibraryUtente.logins == 2  # oltre i 90 minuti: login nuovo, come la libreria
+
+
+def test_waiting_for_your_own_turn_leaves_the_server_slots_to_others(settings, monkeypatch):
+  """Le chiamate di un utente a ClasseViva vanno una alla volta. Chi aspetta il proprio turno non deve tenere uno dei
+  posti di tutto il server (upstream_max_concurrent): all'apertura dell'app ogni utente ne chiede diverse insieme."""
+  monkeypatch.setattr(settings, "upstream_max_concurrent", 2)
+  monkeypatch.setattr(settings, "upstream_max_wait_seconds", 0.5)
+  upstream.reset()
+  release = threading.Event()
+
+  class Utente:
+    inizio, password = None, ""
+
+    async def lenta(self):
+      release.wait(5)
+      return "lenta"
+
+    async def veloce(self):
+      return "veloce"
+
+  student, other = CvSession("S1111111X", Utente()), CvSession("S2222222X", Utente())
+
+  async def run():
+    first = asyncio.create_task(student._fetch("lenta", (), None))
+    await asyncio.sleep(0.05)
+    second = asyncio.create_task(student._fetch("veloce", (), None))  # aspetta che finisca la prima
+    await asyncio.sleep(0.05)
+    try:
+      return await other._fetch("veloce", (), None), await first, await second
+    finally:
+      release.set()
+
+  assert asyncio.run(run()) == ("veloce", "lenta", "veloce")

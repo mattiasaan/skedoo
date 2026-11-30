@@ -238,6 +238,8 @@ class CvSession:
     self.last_used = time.monotonic()
     self.cv_login_at = time.monotonic()  # ultimo login a ClasseViva (la sessione nasce subito dopo il primo)
     self._lock = threading.Lock()
+    self._turn_lock: asyncio.Lock | None = None
+    self._turn_loop = None
     self._school: dict | None = None
     self._card_profile: dict = {}
     self._sealed: bytes | None = None  # nonce + password cifrata
@@ -360,6 +362,15 @@ class CvSession:
       http = self.utente._sessione
       return Connection(str(self.utente._id), dict(http.headers), http.cookies.copy())
 
+  def _turn(self) -> asyncio.Lock:
+    """Il turno della sessione: le sue chiamate a ClasseViva vanno una alla volta (vedi `_unlocked`). Si aspetta QUI,
+    prima di `upstream.slot()`: all'apertura dell'app un utente ne chiede diverse insieme, e chi aspetta il proprio
+    turno non deve tenere uno dei posti di tutto il server né un thread. Un lock per event loop (i test ne usano tanti)."""
+    loop = asyncio.get_running_loop()
+    if self._turn_loop is not loop:
+      self._turn_lock, self._turn_loop = asyncio.Lock(), loop
+    return self._turn_lock
+
   async def call(self, method: str, *args, key: bytes | None = None, refresh: bool = False):
     """Chiama un metodo di Utente (es. call("voti", "26")) passando dalla cache dell'utente (`store.cache`).
     `refresh`: si chiede a ClasseViva anche se la copia in cache è fresca (vedi `ResponseCache.get`)."""
@@ -368,7 +379,7 @@ class CvSession:
 
   async def _fetch(self, method: str, args: tuple, key: bytes | None):
     try:
-      async with upstream.slot():
+      async with self._turn(), upstream.slot():
         result = await asyncio.to_thread(self._run, method, args, key)
     except AppError:
       raise
@@ -382,7 +393,7 @@ class CvSession:
     trasferimento bloccherebbe le altre chiamate dell'utente. `relogin` forza un nuovo login."""
     self.last_used = time.monotonic()
     try:
-      async with upstream.slot():
+      async with self._turn(), upstream.slot():
         return await asyncio.to_thread(self._connect, key, relogin)
     except AppError:
       raise
