@@ -1,8 +1,10 @@
 """Gli endpoint: login, orari, voti, agenda."""
 import json
 import asyncio
+import time
 from datetime import date
 
+from app import classeviva, upstream
 from app.classeviva import store
 from app.classeviva import CvSession
 from app.schedules import load_json
@@ -349,13 +351,91 @@ def test_validation_errors_do_not_echo_input(client):
   assert "segreta" not in r.text
 
 
-def test_session_cache_drops_expired_entries(client, auth, settings, monkeypatch):
-  from app import classeviva
-  session = next(iter(classeviva.store._sessions.values()))
-  monkeypatch.setattr(settings, "cache_ttl_seconds", 0)  # ogni risposta è subito scaduta
-  client.get("/agenda?da=2026-10-01&a=2026-10-05", headers=auth)
-  client.get("/agenda?da=2026-10-06&a=2026-10-10", headers=auth)
-  assert len(session._cache) == 1  # restano solo le risposte ancora valide
+# ---------- cache delle risposte di ClasseViva ----------
+REAL_MONOTONIC = time.monotonic
+
+
+def later(monkeypatch, seconds):
+  monkeypatch.setattr(classeviva.time, "monotonic", lambda: REAL_MONOTONIC() + seconds)
+
+
+def grade_calls():
+  return sum(call[0] == "voti" for call in FakeUtente.calls)
+
+
+def test_answers_stay_fresh_for_a_time_that_depends_on_the_data(client, auth, monkeypatch):
+  client.get("/grades", headers=auth)
+  later(monkeypatch, classeviva.FRESH_SECONDS["voti"] + 1)
+  client.get("/grades", headers=auth)
+  assert grade_calls() == 2 and FakeUtente.calls.count(("materie",)) == 1  # materie e docenti: 12 ore
+
+
+def test_devices_of_the_same_user_share_answers_other_users_do_not(client):
+  phone, laptop, other = login(client), login(client), login(client, "ALTRO")
+  for headers in (phone, laptop, other):
+    assert client.get("/grades", headers=headers).status_code == 200
+  assert grade_calls() == 2  # una per S123X (due dispositivi), una per ALTRO
+
+
+def test_old_answer_when_classeviva_does_not_answer(client, auth, settings, monkeypatch):
+  fresh = client.get("/grades", headers=auth).json()
+  later(monkeypatch, classeviva.FRESH_SECONDS["voti"] + 1)
+  FakeUtente.fail = True
+  r = client.get("/grades", headers=auth)
+  assert r.status_code == 200 and r.json() == fresh  # la copia di qualche minuto fa, senza avviso
+  later(monkeypatch, classeviva.RETENTION_SECONDS["voti"] + 1)
+  assert client.get("/grades", headers=auth).status_code == 502  # oltre la conservazione (voti: 6 ore): errore
+
+
+def test_old_answer_only_within_30_minutes_for_the_other_data(client, auth, settings, monkeypatch):
+  fresh = client.get("/assenze", headers=auth).json()
+  later(monkeypatch, classeviva.FRESH_SECONDS["assenze"] + 1)
+
+  async def broken(self):
+    raise eccezioni.ErroreHTTP("boom")
+  monkeypatch.setattr(FakeUtente, "assenze", broken)
+  assert client.get("/assenze", headers=auth).json() == fresh
+  later(monkeypatch, settings.cache_stale_seconds + 1)
+  assert client.get("/assenze", headers=auth).status_code == 502
+
+
+def test_no_old_answer_for_errors_that_are_not_classeviva_down(client, auth, monkeypatch):
+  client.get("/grades", headers=auth)
+  later(monkeypatch, classeviva.FRESH_SECONDS["voti"] + 1)
+
+  async def rejected(self, anno):
+    raise eccezioni.PasswordNonValida("no")
+  monkeypatch.setattr(FakeUtente, "voti", rejected)
+  assert client.get("/grades", headers=auth).json()["code"] == "credentials_changed"
+
+
+def test_old_answer_without_asking_while_classeviva_is_paused(client, auth, monkeypatch):
+  client.get("/grades", headers=auth)
+  later(monkeypatch, classeviva.FRESH_SECONDS["voti"] + 1)
+  upstream.gate.breaker.open("429", 60)
+  assert client.get("/grades", headers=auth).status_code == 200
+  assert grade_calls() == 1  # non si è nemmeno provato
+
+
+def test_same_request_at_the_same_time_goes_out_once(client, auth):
+  from app.classeviva import ActiveSession
+  from app.security import decode_token
+  token = decode_token(auth["Authorization"].split()[1])
+  active = ActiveSession(store.get(token.sid, token.username), token.key, token.auth_time)
+  upstream.reset()  # il semaforo dei posti nasce nel loop di questo test
+
+  async def both():
+    return await asyncio.gather(active.call("voti", "26"), active.call("voti", "26"))
+  first, second = asyncio.run(both())
+  assert first == second and grade_calls() == 1
+
+
+def test_freshness_and_retention_depend_on_the_data():
+  assert classeviva.fresh_seconds("lezioni_giorno", ("2020-01-01",)) == classeviva.PAST_LESSONS_SECONDS  # passato
+  assert classeviva.fresh_seconds("lezioni_giorno", ("2999-01-01",)) == classeviva.FRESH_SECONDS["lezioni_giorno"]
+  assert classeviva.retention_seconds("assenze", ()) == 1800  # l'informativa: al massimo 30 minuti...
+  assert classeviva.retention_seconds("voti", ("26",)) == 6 * 3600  # ...i voti 6 ore...
+  assert classeviva.retention_seconds("materie", ()) == 12 * 3600  # ...l'elenco delle materie 12 ore
 
 
 def test_grid_with_breaks():

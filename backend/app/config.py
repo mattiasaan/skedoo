@@ -42,7 +42,25 @@ class Settings(BaseSettings):
   max_download_mb: int = 250  # i file più grandi vengono rifiutati (o interrotti, se ClasseViva non dice quanto pesano)
   max_parallel_downloads: int = 2  # download contemporanei per utente
 
-  cache_ttl_seconds: int = 60  # per quanto si riusa una risposta di ClasseViva (per utente)
+  # --- richieste a ClasseViva: partono tutte dall'IP del server, per tutti gli utenti (app/upstream.py) ---
+  upstream_rate_per_second: float = Field(5, gt=0)  # richieste HTTP al secondo, in media, per tutto il server
+  upstream_burst: int = Field(15, ge=1)  # quante possono partire di fila prima che conti la media
+  upstream_max_concurrent: int = Field(6, ge=1)  # chiamate a ClasseViva in corso nello stesso momento
+  upstream_logins_per_minute: int = Field(30, ge=1)  # login a ClasseViva al minuto, per tutto il server
+  upstream_max_wait_seconds: float = Field(8, gt=0)  # attesa massima in coda, poi 503 "busy"
+
+  # --- sessioni ClasseViva (app/classeviva.py) ---
+  # Classeviva.py rifà il login dopo 90 minuti anche se ClasseViva tiene ancora buona la sessione: la si riusa fino a
+  # tanti minuti dal login (se intanto ClasseViva la chiude, ci si accorge e si rifà il login). <= 90 = come la libreria
+  classeviva_session_max_minutes: int = Field(240, ge=0)
+  # agenda dei prossimi giorni e lezioni di oggi con una sola richiesta (app/overview.py). Spento finché
+  # scripts/check_overview.py non conferma, con un account vero, che l'overview ha le stesse voci
+  classeviva_overview: bool = False
+
+  # --- cache delle risposte di ClasseViva, per utente (app/classeviva.py) ---
+  # L'informativa promette al massimo 30 minuti (l'elenco delle materie fino a 12 ore): se li cambi, aggiornala.
+  cache_ttl_seconds: int = 300  # risposta "fresca" per i metodi senza una durata propria (FRESH_SECONDS)
+  cache_stale_seconds: int = 1800  # conservazione: oltre il fresco si usa solo se ClasseViva non risponde
   timezone: str = "Europe/Rome"
 
   # --- notifiche push (Web Push con VAPID): spente finché mancano le chiavi o DATABASE_URL ---

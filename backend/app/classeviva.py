@@ -1,7 +1,11 @@
 """Sessioni ClasseViva.
 
 Classeviva.py ha metodi `async` ma usa `requests` (sincrono): chiamati direttamente bloccherebbero FastAPI.
-Qui ogni chiamata gira in un thread, con un lock per sessione e una piccola cache.
+Qui ogni chiamata gira in un thread, con un lock per sessione; le risposte stanno in una cache per utente
+(`ResponseCache`) e ogni richiesta HTTP passa dai limiti globali di app/upstream.py.
+
+La sessione ClasseViva di un utente si riusa oltre i 90 minuti dopo cui Classeviva.py rifarebbe il login, fino a
+CLASSEVIVA_SESSION_MAX_MINUTES: un login sono 3 richieste e circa un secondo di attesa (vedi `CvSession._prepare`).
 
 Ogni login crea una sessione con un `sid` (scritto nel JWT). Le sessioni stanno solo in memoria e se il server
 si riavvia spariscono: il frontend riceve 401 `session_expired` e rifà il login.
@@ -20,13 +24,17 @@ import secrets
 import threading
 import time
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from typing import NamedTuple
+from zoneinfo import ZoneInfo
 
+import requests
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from classeviva import Utente, eccezioni
 
+from . import upstream
 from .config import get_settings
 from .errors import AppError
 
@@ -34,7 +42,13 @@ log = logging.getLogger("skedoo")
 
 
 def translate(exc: Exception) -> AppError:
-  """Da eccezione di Classeviva.py a errore per il frontend."""
+  """Da eccezione di Classeviva.py (o di app/upstream.py) a errore per il frontend."""
+  if isinstance(exc, upstream.UpstreamBusy):
+    return AppError(503, "busy", "Skedoo è molto usato in questo momento, riprova tra qualche secondo",
+                    {"Retry-After": str(exc.retry_after)})
+  if isinstance(exc, upstream.UpstreamUnavailable):
+    return AppError(503, "classeviva_unavailable", "ClasseViva non risponde in questo momento, riprova tra qualche minuto",
+                    {"Retry-After": str(exc.retry_after)})
   if isinstance(exc, eccezioni.PasswordNonValida):
     return AppError(401, "invalid_credentials", "Username o password ClasseViva non validi")
   if isinstance(exc, (eccezioni.FormatoNonValido, eccezioni.ParametroNonValido)):
@@ -69,8 +83,126 @@ def without_absence_reasons(raw):
   return raw
 
 
+def keep_overview(raw):
+  """Dell'overview si tiene solo quello che serve (`overview.keep`): note disciplinari, motivi delle assenze e lezioni
+  dei giorni passati non devono restare nemmeno in memoria."""
+  from .overview import keep  # app/overview.py importa questo modulo: qui, per non girare in tondo
+  return keep(raw)
+
+
 # metodo di Utente -> pulizia della risposta, applicata appena arriva da ClasseViva
-CLEAN = {"assenze": without_absence_reasons, "assenze_da_a": without_absence_reasons}
+CLEAN = {"assenze": without_absence_reasons, "assenze_da_a": without_absence_reasons,
+         "panoramica_da_a": keep_overview}
+
+
+# ---------- cache delle risposte ----------
+# Per quanti secondi una risposta è "fresca": intanto si riusa senza chiedere niente a ClasseViva. I metodi non
+# elencati usano CACHE_TTL_SECONDS. Ogni risposta resta in memoria al massimo `retention_seconds` (30 minuti; i voti 6
+# ore, le materie 12: è quanto promette l'informativa); passato il fresco si usa solo se ClasseViva non risponde, e per i
+# voti finché l'overview dice che non sono cambiati (app/overview.py `grades`).
+FRESH_SECONDS = {
+  "voti": 5 * 60,
+  # quello che la Home del Galilei chiede a ogni apertura: 15 minuti coprono chi la riapre tra un'ora e l'altra
+  "agenda_da_a": 15 * 60,
+  "bacheca": 15 * 60,
+  "lezioni_giorno": 15 * 60,  # oggi il registro si riempie durante le lezioni; i giorni passati: PAST_LESSONS_SECONDS
+  "panoramica_da_a": 15 * 60,  # agenda, lezioni di oggi, voti e assenze recenti insieme (app/overview.py)
+  "assenze": 10 * 60,
+  "assenze_da_a": 10 * 60,
+  "didattica": 30 * 60,
+  "bacheca_leggi": 30 * 60,  # il testo di una comunicazione non cambia
+  "carta": 30 * 60,
+  "materie": 12 * 3600,  # materie con i docenti: cambiano di rado, e /grades le chiede ogni volta
+}
+PAST_LESSONS_SECONDS = 30 * 60
+# conservazione diversa dai CACHE_STALE_SECONDS di tutti gli altri: i voti dell'anno restano finché l'overview dice che
+# non sono cambiati, ma dopo 6 ore si richiedono comunque interi (un voto inserito con una data più vecchia della
+# finestra dell'overview, una correzione a un voto vecchio)
+RETENTION_SECONDS = {"voti": 6 * 3600}
+# errori per cui si restituisce la copia vecchia (ClasseViva non risponde); mai per parametri sbagliati o password
+STALE_OK = {"classeviva_error", "classeviva_unavailable", "busy"}
+
+
+def fresh_seconds(method: str, args: tuple) -> float:
+  if method == "lezioni_giorno" and args:
+    today = datetime.now(ZoneInfo(get_settings().timezone)).date().isoformat()
+    if str(args[0]) < today:
+      return PAST_LESSONS_SECONDS
+  return FRESH_SECONDS.get(method, get_settings().cache_ttl_seconds)
+
+
+def retention_seconds(method: str, args: tuple) -> float:
+  return max(fresh_seconds(method, args), RETENTION_SECONDS.get(method, get_settings().cache_stale_seconds))
+
+
+class ResponseCache:
+  """Risposte di ClasseViva per UTENTE, non per dispositivo: i dispositivi dello stesso account le condividono, e una
+  risposta già in cache non fa nemmeno partire il login a ClasseViva del secondo dispositivo. Due richieste uguali
+  nello stesso momento ne fanno partire una sola. Solo in memoria, nel processo dell'API."""
+
+  def __init__(self):
+    self._entries: dict[tuple, tuple[float, object]] = {}  # (utente, metodo, argomenti) -> (istante, risposta)
+    self._locks: dict[tuple, asyncio.Lock] = {}
+    self._mutex = threading.Lock()  # il logout arriva anche dai thread degli endpoint sincroni
+
+  def _entry(self, key: tuple, max_age: float) -> tuple[float, object] | None:
+    with self._mutex:
+      hit = self._entries.get(key)
+    return hit if hit is not None and time.monotonic() - hit[0] < max_age else None
+
+  def peek(self, user: str, method: str, args: tuple) -> tuple[float, object] | None:
+    """La copia in cache, fresca o no, finché è conservata: (istante in cui è arrivata, risposta). Non chiede niente."""
+    return self._entry((user.lower(), method, args), retention_seconds(method, args))
+
+  async def get(self, user: str, method: str, args: tuple, fetch, refresh: bool = False):
+    """La risposta di `method(*args)` per `user`: dalla cache se è fresca, altrimenti `await fetch()`.
+    `refresh`: la copia in cache è superata anche se fresca, si chiede a ClasseViva (salvo una risposta arrivata nel
+    frattempo da una richiesta uguale)."""
+    key = (user.lower(), method, args)
+    stats = upstream.gate.stats
+    asked = time.monotonic()
+    if not refresh and (hit := self._entry(key, fresh_seconds(method, args))) is not None:
+      stats.add("cache_usata")
+      return hit[1]
+    lock = self._locks.setdefault(key, asyncio.Lock())
+    async with lock:  # chi arriva mentre la stessa richiesta è in corso aspetta e usa la sua risposta
+      hit = self._entry(key, fresh_seconds(method, args))
+      if hit is not None and (not refresh or hit[0] > asked):
+        stats.add("cache_usata")
+        return hit[1]
+      old = self._entry(key, retention_seconds(method, args))
+      if old is not None and upstream.gate.breaker.is_open():  # ClasseViva in pausa: non serve nemmeno provare
+        stats.add("cache_vecchia")
+        return old[1]
+      try:
+        value = await fetch()
+      except AppError as e:
+        if old is not None and e.code in STALE_OK:
+          stats.add("cache_vecchia")
+          return old[1]
+        raise
+      stats.add("cache_mancante")
+      with self._mutex:
+        self._entries[key] = (time.monotonic(), value)
+      return value
+
+  def prune(self, users: set[str]) -> None:
+    """Toglie le risposte oltre la conservazione e quelle di chi non ha più sessioni (`users`, in minuscolo)."""
+    now = time.monotonic()
+    with self._mutex:
+      self._entries = {k: v for k, v in self._entries.items()
+                       if k[0] in users and now - v[0] < retention_seconds(k[1], k[2])}
+    self._locks = {k: lock for k, lock in self._locks.items() if lock.locked()}
+
+  def drop_user(self, user: str) -> None:
+    user = user.lower()
+    with self._mutex:
+      self._entries = {k: v for k, v in self._entries.items() if k[0] != user}
+
+  def clear(self) -> None:
+    with self._mutex:
+      self._entries.clear()
+    self._locks.clear()
 
 
 _ACCOUNT_TYPES = {"S": "studente", "G": "genitore"}
@@ -81,6 +213,14 @@ def account_type(ident: str | None) -> str | None:
   da `whoami`; se il codice non ha la forma attesa il tipo resta sconosciuto (None)."""
   match = re.match(r"^([SG])\d", (ident or "").strip().upper())
   return _ACCOUNT_TYPES[match.group(1)] if match else None
+
+
+SESSION_EXPIRED = upstream.SESSION_EXPIRED  # anche per i download (downloads.py)
+LIBRARY_SESSION_SECONDS = 5400  # TEMPO_CONNESSIONE di Classeviva.py: oltre, la libreria rifarebbe il login da sola
+
+
+def utcnow() -> datetime:
+  return datetime.now(timezone.utc)
 
 
 class Connection(NamedTuple):
@@ -96,8 +236,8 @@ class CvSession:
     self.username = username
     self.utente = utente
     self.last_used = time.monotonic()
+    self.cv_login_at = time.monotonic()  # ultimo login a ClasseViva (la sessione nasce subito dopo il primo)
     self._lock = threading.Lock()
-    self._cache: dict[tuple, tuple[float, object]] = {}
     self._school: dict | None = None
     self._card_profile: dict = {}
     self._sealed: bytes | None = None  # nonce + password cifrata
@@ -136,49 +276,105 @@ class CvSession:
         if self._sealed is not None:
           self.utente.password = ""
 
+  # ---------- durata della sessione ClasseViva ----------
+  def _age(self) -> float:
+    return time.monotonic() - self.cv_login_at
+
+  def _prepare(self) -> bool:
+    """Prima di una chiamata (dentro il lock): login nuovo o sessione che c'è? True = sessione tenuta oltre i 90 minuti
+    della libreria ("lunga"): se la chiamata va storta in un modo strano, `_looks_expired` pensa a una sessione chiusa.
+
+    Classeviva.py decide da `utente.inizio` (istante del login, `connesso` = meno di 90 minuti fa). Fino a 90 minuti
+    decide lei; dopo, entro CLASSEVIVA_SESSION_MAX_MINUTES, `inizio` si sposta ad adesso perché non rifaccia il login;
+    oltre, `inizio = None` e il login si rifà come prima."""
+    if getattr(self.utente, "inizio", None) is None or self._age() < LIBRARY_SESSION_SECONDS:
+      return False
+    if self._age() >= get_settings().classeviva_session_max_minutes * 60:
+      self.utente.inizio = None
+      return False
+    self.utente.inizio = utcnow()
+    return True
+
+  def _call(self, method: str, args: tuple):
+    upstream.clear_last_status()
+    before = getattr(self.utente, "inizio", None)
+    try:
+      return asyncio.run(getattr(self.utente, method)(*args))
+    finally:
+      after = getattr(self.utente, "inizio", None)
+      if after is not None and after is not before:
+        self.cv_login_at = time.monotonic()  # Classeviva.py ha appena fatto il login (ha riscritto `inizio`)
+
+  @staticmethod
+  def _looks_expired(exc: Exception, long_session: bool) -> bool:
+    """La chiamata è fallita perché ClasseViva ha chiuso la sessione? Allora nuovo login e un solo altro tentativo.
+    Mai per blocchi, 429, 5xx o errori di rete: lì un altro giro (con login) moltiplicherebbe le richieste proprio
+    quando ClasseViva è in difficoltà."""
+    if isinstance(exc, upstream.UpstreamUnavailable):
+      return False
+    status = upstream.last_status()
+    if isinstance(exc, eccezioni.ErroreHTTP) and status in SESSION_EXPIRED:
+      return True  # ClasseViva lo dice chiaramente
+    if not long_session or (status is not None and status >= 500):
+      return False
+    if isinstance(exc, (eccezioni.ErroreHTTP404, eccezioni.PasswordNonValida)):
+      return False
+    # sessione lunga: non sappiamo come risponde ClasseViva quando la chiude (pagina di login, JSON diverso...), quindi
+    # una risposta che Classeviva.py non riesce a leggere vale come sessione chiusa. JSONDecodeError è un ValueError.
+    if isinstance(exc, (ValueError, KeyError, TypeError)):
+      return True
+    return isinstance(exc, eccezioni.ErroreHTTP) and not isinstance(exc, requests.RequestException)
+
+  def _note_expired(self, long_session: bool) -> None:
+    """Quanto è durata davvero: serve a tarare CLASSEVIVA_SESSION_MAX_MINUTES (nessun dato personale)."""
+    upstream.gate.stats.add("sessioni_scadute")
+    log.info("Sessione ClasseViva chiusa da ClasseViva dopo %d minuti dal login%s", self._age() // 60,
+             " (tenuta oltre i 90 della libreria)" if long_session else "")
+
   def _run(self, method: str, args: tuple, key: bytes | None):
     with self._unlocked(key):
+      long_session = self._prepare()
       try:
-        return asyncio.run(getattr(self.utente, method)(*args))
-      except eccezioni.ErroreHTTP as e:
-        if isinstance(e, eccezioni.ErroreHTTP404):
+        result = self._call(method, args)
+      except Exception as e:
+        if not self._looks_expired(e, long_session):
           raise
-        self.utente.inizio = None  # sessione probabilmente scaduta su ClasseViva: nuovo login e un solo tentativo
-        return asyncio.run(getattr(self.utente, method)(*args))
+        self._note_expired(long_session)
+        self.utente.inizio = None
+        return self._call(method, args)
+      if long_session:
+        upstream.gate.stats.add("sessioni_lunghe_ok")  # un login risparmiato (o più d'uno)
+      return result
 
   def _connect(self, key: bytes | None, relogin: bool) -> Connection:
     with self._unlocked(key):
-      if relogin:
+      # i download non usano le sessioni lunghe: se ClasseViva le ha chiuse e risponde con una pagina HTML, quella
+      # pagina non si distingue da un file da scaricare. Oltre i 90 minuti si rifà il login, come la libreria.
+      if relogin or self._age() >= LIBRARY_SESSION_SECONDS:
         self.utente.inizio = None
+      before = self.utente.inizio
       if not self.utente.connesso:
         asyncio.run(self.utente.accedi())
+      if self.utente.inizio is not None and self.utente.inizio is not before:
+        self.cv_login_at = time.monotonic()
       http = self.utente._sessione
       return Connection(str(self.utente._id), dict(http.headers), http.cookies.copy())
 
-  async def call(self, method: str, *args, key: bytes | None = None):
-    """Chiama un metodo di Utente (es. call("voti", "26")), con cache per `cache_ttl_seconds`."""
-    now = self.last_used = time.monotonic()
-    ttl = get_settings().cache_ttl_seconds
-    cache_key = (method, args)
-    hit = self._cache.get(cache_key)
-    if hit and now - hit[0] < ttl:
-      return hit[1]
+  async def call(self, method: str, *args, key: bytes | None = None, refresh: bool = False):
+    """Chiama un metodo di Utente (es. call("voti", "26")) passando dalla cache dell'utente (`store.cache`).
+    `refresh`: si chiede a ClasseViva anche se la copia in cache è fresca (vedi `ResponseCache.get`)."""
+    self.last_used = time.monotonic()
+    return await store.cache.get(self.username, method, args, lambda: self._fetch(method, args, key), refresh)
+
+  async def _fetch(self, method: str, args: tuple, key: bytes | None):
     try:
-      result = await asyncio.to_thread(self._run, method, args, key)
+      async with upstream.slot():
+        result = await asyncio.to_thread(self._run, method, args, key)
     except AppError:
       raise
     except Exception as e:
       raise self._error(e) from e
-    if method in CLEAN:
-      result = CLEAN[method](result)
-    # la sessione può vivere giorni: si tengono solo le risposte ancora valide (es. tanti intervalli di agenda)
-    self.drop_expired(now, ttl)
-    self._cache[cache_key] = (time.monotonic(), result)
-    return result
-
-  def drop_expired(self, now: float, ttl: float) -> None:
-    """Toglie dalla memoria le risposte di ClasseViva più vecchie di `ttl` secondi."""
-    self._cache = {k: v for k, v in self._cache.items() if now - v[0] < ttl}
+    return CLEAN[method](result) if method in CLEAN else result  # pulita prima di entrare in cache
 
   async def connection(self, *, key: bytes | None = None, relogin: bool = False) -> Connection:
     """Login su ClasseViva se serve, poi id studente, header e cookie per una richiesta fatta da noi.
@@ -186,7 +382,8 @@ class CvSession:
     trasferimento bloccherebbe le altre chiamate dell'utente. `relogin` forza un nuovo login."""
     self.last_used = time.monotonic()
     try:
-      return await asyncio.to_thread(self._connect, key, relogin)
+      async with upstream.slot():
+        return await asyncio.to_thread(self._connect, key, relogin)
     except AppError:
       raise
     except Exception as e:
@@ -253,8 +450,8 @@ class ActiveSession:
   def __getattr__(self, name):
     return getattr(self._session, name)
 
-  async def call(self, method: str, *args):
-    return await self._session.call(method, *args, key=self._key)
+  async def call(self, method: str, *args, refresh: bool = False):
+    return await self._session.call(method, *args, key=self._key, refresh=refresh)
 
   async def connection(self, *, relogin: bool = False) -> Connection:
     return await self._session.connection(key=self._key, relogin=relogin)
@@ -267,18 +464,20 @@ class SessionStore:
   def __init__(self):
     self._sessions: dict[str, CvSession] = {}
     self._lock = threading.Lock()
+    self.cache = ResponseCache()
 
   async def login(self, username: str, password: str) -> tuple[CvSession, bytes]:
     """Restituisce la sessione e la chiave della password cifrata: la chiave va nel JWT e NON va conservata."""
     utente = Utente(username, password)
+    upstream.attach(utente)  # da qui ogni richiesta di questo utente passa dai limiti globali
     try:
-      await asyncio.to_thread(lambda: asyncio.run(utente.accedi()))
+      async with upstream.slot():
+        await asyncio.to_thread(lambda: asyncio.run(utente.accedi()))
     except Exception as e:
       raise translate(e) from e
     session = CvSession(username, utente)
     key = session.seal(password)
     await session.load_school(key)
-    self.prune()
     with self._lock:
       # ogni sessione tiene in memoria un client ClasseViva: login ripetuti non devono poterle accumulare senza fine
       same_user = sorted((s for s in self._sessions.values() if s.username.lower() == username.lower()),
@@ -286,6 +485,7 @@ class SessionStore:
       for old in same_user[:max(0, len(same_user) - MAX_SESSIONS_PER_USER + 1)]:
         del self._sessions[old.sid]
       self._sessions[session.sid] = session
+    self.prune()  # dopo l'aggiunta, così resta in cache quanto appena letto per questo utente (la carta)
     return session, key
 
   def get(self, sid: str, username: str) -> CvSession:
@@ -298,19 +498,23 @@ class SessionStore:
 
   def prune(self) -> None:
     """Mantiene vere le durate dell'informativa: le sessioni inattive da più di JWT_TTL_HOURS spariscono dalla memoria
-    (con la loro password cifrata) e nelle altre le risposte di ClasseViva non restano oltre CACHE_TTL_SECONDS.
-    Gira a ogni login e ogni JANITOR_SECONDS (main.py), anche se nessuno usa l'app."""
+    (con la loro password cifrata) e le risposte di ClasseViva non restano oltre la loro conservazione
+    (`retention_seconds`), né dopo l'ultima sessione dell'utente. Gira a ogni login e ogni JANITOR_SECONDS (main.py),
+    anche se nessuno usa l'app."""
     s = get_settings()
     now = time.monotonic()
     with self._lock:
       self._sessions = {k: v for k, v in self._sessions.items() if now - v.last_used < s.jwt_ttl_hours * 3600}
-      alive = list(self._sessions.values())
-    for session in alive:
-      session.drop_expired(now, s.cache_ttl_seconds)
+      users = {v.username.lower() for v in self._sessions.values()}
+    self.cache.prune(users)
 
   def logout(self, sid: str) -> None:
+    """Chiude una sessione; se era l'ultima dell'utente, via anche le sue risposte in cache."""
     with self._lock:
-      self._sessions.pop(sid, None)
+      session = self._sessions.pop(sid, None)
+      last = session is not None and all(s.username.lower() != session.username.lower() for s in self._sessions.values())
+    if last:
+      self.cache.drop_user(session.username)
 
 
 store = SessionStore()

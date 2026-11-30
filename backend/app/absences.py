@@ -3,6 +3,7 @@ from datetime import date
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
+from . import overview
 from .classeviva import ActiveSession
 from .errors import AppError
 from .security import current_session, upstream_limit
@@ -70,7 +71,10 @@ async def get_absences(
 ):
   if (da is None) != (a is None):
     raise AppError(422, "invalid_range", "Specificare entrambe le date da e a")
-  if da and a:
-    check_date_range(da, a)
-  raw = await session.call("assenze_da_a", da.isoformat(), a.isoformat()) if da and a else await session.call("assenze")
+  if da is None:
+    return build_absences(await session.call("assenze"))  # tutto l'anno (la pagina Presenze)
+  check_date_range(da, a)
+  raw = await overview.absences(session, da, a)  # gli ultimi giorni di Profilo e Home insieme all'agenda, se attivo
+  if raw is None:
+    raw = await session.call("assenze_da_a", da.isoformat(), a.isoformat())
   return build_absences(raw)

@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
+from . import overview
 from .classeviva import ActiveSession
 from .config import get_settings
 from .errors import AppError
@@ -108,7 +109,10 @@ async def get_grades(
 ):
   """Voti raggruppati per materia, con la media di ogni materia e quella generale."""
   anno = anno or _current_year()
-  raw = await session.call("voti", anno)
+  # anno in corso: la lista in cache vale finché l'overview non vede voti nuovi o cambiati (app/overview.py)
+  raw = await overview.grades(session, anno) if anno == _current_year() else None
+  if raw is None:
+    raw = await session.call("voti", anno)
   try:  # i docenti sono un "di più": se ClasseViva non li restituisce i voti arrivano comunque
     teachers = teachers_by_subject(await session.call("materie"))
   except AppError as e:

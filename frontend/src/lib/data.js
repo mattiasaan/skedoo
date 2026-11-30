@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from './api.js'
-import { flattenAgenda, monthRange, upcomingRange } from './agenda.js'
+import { UPCOMING_WINDOW_DAYS, flattenAgenda, monthRange, recentRange, upcomingRange, withinDays } from './agenda.js'
 import { readJson, writeJson } from './session.js'
 import { useApi } from './useApi.js'
 
@@ -27,10 +27,13 @@ export function useAgendaRange(da, a) {
 	return { ...result, items }
 }
 
-/** Prossime due settimane (Home e dettaglio materia). */
+/** Prossimi `days` giorni (Home 14, Compiti e dettaglio materia 30): stessa richiesta per tutti, vedi UPCOMING_WINDOW_DAYS. */
 export function useUpcomingAgenda(days = 14) {
-	const range = upcomingRange(new Date(), days)
-	return useAgendaRange(range.da, range.a)
+	const range = upcomingRange(new Date(), Math.max(days, UPCOMING_WINDOW_DAYS))
+	const result = useAgendaRange(range.da, range.a)
+	// a mezzanotte cambia l'intervallo, quindi anche result.items: il filtro si ricalcola con la data nuova
+	const items = useMemo(() => withinDays(result.items, new Date(), days), [result.items, days])
+	return { ...result, items }
 }
 
 export function useMonthAgenda(date) {
@@ -52,7 +55,14 @@ export function useLessons(date) {
 }
 
 export const useGrades = () => useApi('grades', api.grades)
+/** Assenze, ritardi e uscite di tutto l'anno (la pagina Presenze). */
 export const useAbsences = () => useApi('absences', api.absences)
+
+/** Solo gli ultimi RECENT_DAYS giorni (Profilo e Home): arrivano con l'overview, senza una richiesta in più. */
+export function useRecentAbsences() {
+	const range = recentRange(new Date())
+	return useApi(`absences:${range.da}:${range.a}`, () => api.recentAbsences(range.da, range.a))
+}
 export const useBoard = () => useApi('board', api.board)
 export const useDidactics = () => useApi('didactics', api.didactics)
 

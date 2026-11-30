@@ -7,7 +7,7 @@ import { useApp } from '../lib/appContext.js'
 import { useDidactics, useGrades, useSchedule, useUpcomingAgenda } from '../lib/data.js'
 import { materialDetails } from '../lib/didactics.js'
 import { formatNumber, formatShortDate, parseDateKey, relativeDay, teacherName, weekdayName } from '../lib/format.js'
-import { averageLabel, counted, gradeTone, subjectIcon, usualWeight } from '../lib/grades.js'
+import { averageLabel, countedFor, gradeTone, subjectIcon, usualWeight } from '../lib/grades.js'
 import { TABS } from '../lib/routes.js'
 import { periodLabel } from '../lib/schedule.js'
 import { subjectOverview } from '../lib/subject.js'
@@ -63,9 +63,10 @@ function AgendaSection({ agenda, tests, others }) {
 
 function GradesSection({ grades, subject, title }) {
 	const [showAll, setShowAll] = useState(false)
-	const chronological = subject ? subject.voti.filter(counted).reverse() : []
-	// il peso si mostra rispetto a quello ordinario della materia: ClasseViva può mandare 1 o 100 per lo stesso 100%
-	const usual = usualWeight(chronological)
+	const chronological = subject ? subject.voti.filter(countedFor(subject.practicalSplit)).reverse() : []
+	// il peso si mostra rispetto a quello ordinario della materia: ClasseViva può mandare 1 o 100 per lo stesso 100%.
+	// Al Galilei il peso non conta nella media, quindi non si mostra
+	const usual = subject?.practicalSplit ? null : usualWeight(chronological)
 	const list = subject ? (showAll ? subject.voti : subject.voti.slice(0, RECENT_GRADES)) : []
 
 	return (
@@ -92,7 +93,7 @@ function GradesSection({ grades, subject, title }) {
 							<span className={`grade-chip grade-chip--${gradeTone(grade.valore)}`}>{grade.voto || '—'}</span>
 							<span>
 								<strong>{grade.tipo ?? 'Valutazione'}{grade.annullato ? ' (annullato)' : grade.fa_media === false ? ' (non fa media)' : ''}</strong>
-								<small>{relativeDay(grade.data)}{grade.peso != null && grade.peso > 0 && grade.peso !== usual ? ` • peso ${Math.round((grade.peso / usual) * 100)}%` : ''}</small>
+								<small>{relativeDay(grade.data)}{usual != null && grade.peso != null && grade.peso > 0 && grade.peso !== usual ? ` • peso ${Math.round((grade.peso / usual) * 100)}%` : ''}</small>
 								{grade.note && <em>{grade.note}</em>}
 							</span>
 						</li>

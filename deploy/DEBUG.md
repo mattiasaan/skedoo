@@ -37,6 +37,74 @@ curl -s https://$(grep ^API_DOMAIN .env | cut -d= -f2)/health                   
 docker compose restart api                  # riavvio (le sessioni sono in memoria: gli utenti rifanno il login)
 ```
 
+## Richieste a ClasseViva
+
+Tutte le richieste a ClasseViva partono dall'IP di questo Pi, per tutti gli utenti, e ClasseViva è dietro Akamai
+(anti-bot). L'API ha dei limiti propri e, ogni 5 minuti, scrive una riga con quello che è successo (nessun dato
+personale). Spiegazione completa: [ARCHITETTURA.md, §6](../backend/docs/ARCHITETTURA.md#limiti-verso-classeviva-upstreampy).
+
+```bash
+docker compose logs --since 2h api | grep "ClasseViva"     # le righe dei contatori, pause e blocchi
+docker compose logs --since 24h api | grep -E "BLOCCATO|429|non risponde"   # solo i problemi
+```
+
+Una riga tipica: `ClasseViva: 4xx=2 cache_mancante=40 cache_usata=95 login=12 ok=118 richieste=120`.
+
+| Voce | Cosa conta (negli ultimi 5 minuti) |
+|---|---|
+| `richieste` | richieste HTTP partite verso ClasseViva (un login ne fa 3) |
+| `login` | login iniziati |
+| `ok`, `4xx`, `5xx` | esito delle risposte (`4xx` comprende le sessioni scadute, normali) |
+| `429`, `bloccate` | ClasseViva ci limita / Akamai ci blocca: l'API si mette in pausa da sola |
+| `errori_rete` | timeout e connessioni fallite |
+| `rifiutate` | richieste non partite: pausa in corso oppure oltre i limiti (gli utenti ricevono `503`) |
+| `sessioni_lunghe_ok` | chiamate fatte con una sessione di più di 90 minuti: ognuna è un login risparmiato (o più) |
+| `sessioni_scadute` | sessioni che ClasseViva aveva già chiuso: si è rifatto il login e riprovato una volta |
+| `cache_usata`, `cache_vecchia`, `cache_mancante` | risposte dalla cache, dalla copia vecchia (ClasseViva non rispondeva), da ClasseViva |
+| `voti_invariati`, `voti_cambiati` | con l'overview attivo: voti dell'anno dalla cache perché l'overview non vede cambiamenti / richiesti di nuovo perché li vede |
+
+Se compare `in pausa ancora N s (...)` l'API non sta chiamando ClasseViva: le app mostrano i dati in cache o
+"ClasseViva non risponde". La pausa finisce da sola.
+
+**Se compare "ClasseViva BLOCCATO"** (Akamai rifiuta l'IP del Pi):
+
+1. non riavviare l'API sperando che passi: la pausa riparte da capo e tutti rifanno il login;
+2. controlla se il sito risponde dal Pi: `curl -s -o /dev/null -w "%{http_code}\n" -A "Mozilla/5.0" https://web.spaggiari.eu/home/app/default/login.php`
+   (curl può essere respinto anche quando l'API funziona: fa fede soprattutto la riga dei contatori);
+3. se il blocco si ripete, abbassa `UPSTREAM_RATE_PER_SECOND` e `UPSTREAM_LOGINS_PER_MINUTE` in `.env` e applica con
+   `docker compose up -d`, la sera, quando nessuno usa l'app.
+
+Se invece `rifiutate` cresce senza 429 né blocchi, i limiti sono troppo stretti per il traffico: alzali poco alla volta.
+
+**Durata delle sessioni ClasseViva.** Ogni volta che ClasseViva aveva già chiuso una sessione il log dice dopo quanto:
+
+```bash
+docker compose logs --since 7d api | grep "chiusa da ClasseViva dopo" | grep -o "dopo [0-9]* minuti" | sort | uniq -c | sort -k2 -n
+```
+
+- quasi nessuna riga e tanti `sessioni_lunghe_ok`: le sessioni durano più di `CLASSEVIVA_SESSION_MAX_MINUTES`, che si
+  può alzare (per esempio a 480);
+- tante righe "tenuta oltre i 90 della libreria" con pochi minuti in più di 90: le sessioni durano poco, e ogni
+  tentativo a vuoto costa una richiesta: meglio `CLASSEVIVA_SESSION_MAX_MINUTES=90` (come la libreria).
+
+### Overview (agenda, lezioni, voti e assenze recenti in una richiesta)
+
+`CLASSEVIVA_OVERVIEW=true` fa leggere con una richiesta sola, dagli ultimi 30 giorni ai prossimi 30: l'agenda (Home,
+Compiti, materia e i giorni passati dell'Agenda), le lezioni di oggi e le assenze degli ultimi 30 giorni (Profilo e
+Home). Serve anche a capire se ci sono voti nuovi: finché non ce ne sono, la pagina Voti non richiede la lista
+dell'anno (al massimo ogni 6 ore sì). È spento finché non si verifica, con un account vero, che l'overview di ClasseViva
+contenga le stesse voci. Sul tuo computer, dalla cartella `backend`:
+
+```bash
+python -m scripts.check_overview --username S1234567X     # chiede la password; stampa solo conteggi e id
+```
+
+Se dice "Tutto uguale" in più giorni di scuola (meglio nel pomeriggio, con compiti in agenda e lezioni firmate), metti
+`CLASSEVIVA_OVERVIEW=true` in `.env` e applica con `docker compose up -d` la sera. Se in produzione l'overview risponde
+in modo inatteso, il log dice "Overview di ClasseViva non utilizzabile" e per un'ora si torna alle richieste separate.
+Se `voti_cambiati` è sempre vicino a `voti_invariati` (o più alto), l'overview scrive qualche campo dei voti in modo
+diverso dalla lista: rilancia lo script e guarda quale.
+
 ## Notifiche push
 
 ```bash
@@ -116,7 +184,7 @@ docker compose exec db psql -U skedoo -c "select * from lessons where class_id =
 ```bash
 docker compose config --services            # servizi attivi con i COMPOSE_PROFILES del .env
 grep -E "^(COMPOSE_PROFILES|API_DOMAIN|CORS_ORIGINS|OCR_URL)=" .env      # impostazioni principali (niente segreti)
-docker compose exec api env | grep -E "^(ENVIRONMENT|ALLOWED_HOSTS|PUSH_|VAPID_SUBJECT|TZ)"   # cosa vede l'API
+docker compose exec api env | grep -E "^(ENVIRONMENT|ALLOWED_HOSTS|PUSH_|UPSTREAM_|VAPID_SUBJECT|TZ)"   # cosa vede l'API
 ```
 
 Non incollare in chat o negli issue l'output completo di `docker compose config` o di `env`: contiene i segreti.

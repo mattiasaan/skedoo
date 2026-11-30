@@ -5,7 +5,7 @@ ClasseViva, la pipeline bacheca → OCR → variazioni, le notifiche push, la si
 anche **le scelte strutturali** fatte e cosa costano. Il riferimento rapido degli endpoint e dei formati di risposta
 resta [README.md](README.md); lo schema del database è in [db-schema.md](db-schema.md).
 
-Stato al 25/11/2026 (branch `main`, API `0.3.0`): 169 test, tutti verdi.
+Stato al 29/11/2026 (API `0.3.0`): 260 test, tutti verdi.
 
 ---
 
@@ -45,7 +45,7 @@ In più gestisce le **iscrizioni alle notifiche push** (PostgreSQL) e manda le n
 Cosa il backend **non** fa, per scelta:
 
 - **non salva dati personali degli studenti**: voti, assenze, agenda passano dall'API senza essere scritti da nessuna
-  parte (c'è solo una cache in memoria di 60 secondi per sessione);
+  parte (c'è solo una cache in memoria, per utente, di al massimo 30 minuti; l'elenco delle materie 12 ore);
 - **non ha utenti propri**: l'identità è quella di ClasseViva, il login è il login ClasseViva;
 - **non conserva le password**: la tiene in memoria solo cifrata, con una chiave che il server non possiede (§5);
 - **non fa OCR**: lo delega a un servizio separato (`helper/OCR/V5-Gemini`), anche su un'altra macchina (§9).
@@ -92,7 +92,7 @@ flowchart LR
 | Componente | Comando | Ruolo |
 |---|---|---|
 | **api** | `uvicorn app.main:app --workers 1` | tutti gli endpoint HTTP; nel suo processo gira anche il task periodico delle notifiche push |
-| **worker** | `python -m scripts.bacheca_fetch.run_periodic` | ogni 15 minuti: scarica la bacheca con un account ClasseViva dedicato, manda le immagini dei cartelloni all'OCR, scrive il file delle variazioni |
+| **worker** | `python -m scripts.bacheca_fetch.run_periodic` | ogni 15 minuti, tra le 6:30 e le 21: scarica la bacheca con un account ClasseViva dedicato, manda le immagini dei cartelloni all'OCR, scrive il file delle variazioni |
 | **db** | `postgres:16-alpine` | orari delle classi e iscrizioni push; nessun dato degli studenti |
 | **ocr-gemini** | `helper/OCR/V5-Gemini/service.py` (in rete anche col nome `ocr`) | legge un'immagine e restituisce un JSON strutturato con un'affidabilità per ogni voce |
 
@@ -275,8 +275,8 @@ Dopo il login:
 | Durata di un token | `JWT_TTL_HOURS` (168 = 7 giorni) |
 | `POST /auth/refresh` | nuovo token per **la stessa sessione** (stessi `sid` e `k`), senza password. Il frontend lo chiama quando il token ha più di 12 ore. |
 | Limite assoluto | `exp` non supera mai `auth + SESSION_MAX_DAYS` (90 giorni): `auth` è l'istante del login e resta uguale a ogni rinnovo |
-| `POST /auth/logout` | chiude **solo la sessione di quel dispositivo** |
-| Pulizia | ogni 30 secondi (task `janitor` in `main.py`) e a ogni login: via le sessioni inattive da più di `JWT_TTL_HOURS` e, nelle altre, le risposte di ClasseViva più vecchie di `CACHE_TTL_SECONDS`. Ogni richiesta, anche senza chiamate a ClasseViva (orari, `/auth/me`), aggiorna `last_used`. |
+| `POST /auth/logout` | chiude **solo la sessione di quel dispositivo**; all'ultimo dispositivo dell'utente si toglie anche la sua cache |
+| Pulizia | ogni 30 secondi (task `janitor` in `main.py`) e a ogni login: via le sessioni inattive da più di `JWT_TTL_HOURS` e le risposte di ClasseViva oltre la loro conservazione (`retention_seconds`: 30 minuti, materie 12 ore) o di utenti senza più sessioni. Ogni richiesta, anche senza chiamate a ClasseViva (orari, `/auth/me`), aggiorna `last_used`. |
 | Troppi dispositivi | al massimo `MAX_SESSIONS_PER_USER` (10) sessioni per username: un login in più chiude quella usata meno di recente (login ripetuti non riempiono la memoria) |
 | Riavvio del server | tutte le sessioni spariscono → 401 `session_expired` → il frontend riporta al login, con username e nome già compilati (sul dispositivo non c'è mai la password) |
 | Password cambiata su ClasseViva | al primo ri-login fallito la sessione viene chiusa → 401 `credentials_changed` |
@@ -330,20 +330,111 @@ La soluzione in [classeviva.py](../app/classeviva.py):
 
 ```
 async CvSession.call(method, *args)
-  └─ asyncio.to_thread(_run)            # in un thread del pool
-       └─ with self._lock:              # una chiamata alla volta per sessione
-            password decifrata in Utente
-            asyncio.run(utente.<method>(*args))   # event loop privato del thread
-            password tolta
+  └─ store.cache.get(utente, method, args)     # risposta fresca in cache? fine, nessuna richiesta
+       └─ upstream.slot()                     # un posto tra le chiamate a ClasseViva in corso (tutto il server)
+            └─ asyncio.to_thread(_run)        # in un thread del pool
+                 └─ with self._lock:          # una chiamata alla volta per sessione
+                      password decifrata in Utente
+                      asyncio.run(utente.<method>(*args))   # event loop privato del thread; ogni richiesta HTTP
+                      password tolta                        # passa dal GatedAdapter (app/upstream.py)
 ```
 
 - **un lock per sessione**: la `requests.Session` interna di `Utente` non è fatta per l'uso concorrente; utenti diversi
   invece vanno in parallelo;
-- **cache per sessione** di `CACHE_TTL_SECONDS` (60 s) per `(metodo, argomenti)`: il frontend chiede spesso le stesse
-  cose (es. voti in home e nella pagina voti), e ClasseViva è lento e ha limiti propri. A ogni scrittura si eliminano
-  le voci scadute, perché una sessione può vivere giorni;
-- **un solo nuovo tentativo**: se ClasseViva risponde con un errore HTTP (non 404), si azzera `utente.inizio` (che fa
-  rifare il login a Classeviva.py) e si riprova una volta. È il caso tipico della sessione ClasseViva scaduta.
+- **cache per utente** (`ResponseCache`), con chiave `(utente, metodo, argomenti)`: i dispositivi dello stesso account
+  la condividono, e una risposta già in cache non fa nemmeno partire il login a ClasseViva del secondo dispositivo. La
+  durata dipende dal dato (`FRESH_SECONDS`): 5 minuti per i voti, 10 per le assenze, 15 per agenda, bacheca e registro
+  di oggi (quello che la Home chiede a ogni apertura), 30 per didattica, testo delle comunicazioni, carta e registro
+  dei giorni passati, 12 ore per materie e docenti. Ogni risposta resta in memoria al massimo `CACHE_STALE_SECONDS` (30
+  minuti; voti 6 ore, `RETENTION_SECONDS`; materie 12 ore): passato il fresco si restituisce solo se ClasseViva non
+  risponde, e i voti anche finché l'overview non li vede cambiati (sotto) (interruttore aperto, `classeviva_unavailable`, `busy`,
+  `classeviva_error`), mai per parametri sbagliati o password cambiata. Due richieste uguali nello stesso momento ne
+  fanno partire una sola (un `asyncio.Lock` per chiave);
+- **nuovo tentativo solo per una sessione scaduta**: se ClasseViva risponde 401 o 403 si azzera `utente.inizio` (che fa
+  rifare il login a Classeviva.py) e si riprova una volta. Su 404, 5xx, errori di rete, blocchi o 429 no: un altro giro,
+  con login, moltiplicherebbe le richieste proprio quando ClasseViva è in difficoltà. Classeviva.py non mette il codice
+  HTTP nelle sue eccezioni: lo dice `upstream.last_status()`;
+- **sessioni lunghe**: Classeviva.py considera scaduta una sessione 90 minuti dopo il login (`TEMPO_CONNESSIONE`) e
+  rifà il login anche se ClasseViva la terrebbe buona. `CvSession._prepare` la tiene invece fino a
+  `CLASSEVIVA_SESSION_MAX_MINUTES` (240) dal login, spostando `utente.inizio` ad adesso; oltre si rifà il login come
+  prima. Con una sessione lunga anche una risposta che la libreria non riesce a leggere (JSON assente o diverso, per
+  esempio una pagina di login) vale come sessione chiusa: login e un solo altro tentativo. Ogni chiusura finisce nel
+  log ("chiusa da ClasseViva dopo N minuti") per tarare il massimo. I download non usano sessioni lunghe: se ClasseViva
+  le ha chiuse e risponde con una pagina HTML, quella pagina non si distingue da un file.
+
+### Agenda, lezioni, voti e assenze recenti in una richiesta ([overview.py](../app/overview.py))
+
+L'endpoint "overview" di ClasseViva (`panoramica_da_a`) restituisce per un intervallo agenda, lezioni firmate, voti,
+eventi (assenze, ritardi, uscite) e note disciplinari. Con `CLASSEVIVA_OVERVIEW=true` si chiede per una **finestra**
+che va dagli ultimi 30 giorni (`PAST_DAYS`, non prima del 1° settembre) ai prossimi 30 (`WINDOW_DAYS`); la risposta,
+nella cache per utente, serve:
+
+- `GET /agenda` per ogni intervallo dentro la finestra (le voci che toccano l'intervallo, come agendav2): i prossimi
+  30 giorni della Home, di Compiti e della pagina della materia (`UPCOMING_WINDOW_DAYS` in `frontend/src/lib/agenda.js`)
+  e i giorni passati, per esempio il mese della schermata Agenda quando ci sta dentro;
+- `GET /lezioni` di oggi;
+- `GET /assenze?da=&a=` dentro la finestra: Profilo e Home mostrano gli ultimi 30 giorni (`RECENT_DAYS` e
+  `recentRange` nel frontend, "Ultimi 30 giorni" sotto le schede). Un'assenza va giustificata entro 5 giorni di scuola
+  dal rientro, quindi anche "N da giustificare" sui 30 giorni è giusto. La pagina Presenze chiede tutto l'anno
+  (`GET /assenze`, la richiesta di sempre);
+- `GET /grades` dell'anno in corso, come **segnale di cambiamento**: la lista dei voti dell'anno resta in cache fino a
+  6 ore. A ogni `/grades`, se l'overview è più recente della lista, si confrontano i voti con la data nella finestra
+  (stessi `evtId`, stessi `GRADE_FIELDS`). Se coincidono la lista basta (contatore `voti_invariati`); se c'è un voto
+  nuovo, corretto o cancellato la lista si richiede intera (`voti_cambiati`, `refresh` della cache). I voti dell'overview
+  non si mostrano mai: `weightFactor` vi è scritto diverso (verificato con un account vero), e per questo non si
+  confronta. Dopo 6 ore la lista si richiede comunque: copre i voti inseriti con una data più vecchia della finestra e
+  le correzioni ai voti vecchi. La prima volta (nessuna lista in cache) non si chiede l'overview solo per confrontarla.
+
+Come conseguenza un voto nuovo compare entro 15 minuti (il fresco dell'overview) invece di 5. Il resto (il registro di
+un giorno passato, un mese fuori dalla finestra, le assenze di tutto l'anno) resta com'era.
+
+- Dell'overview si tiene solo quello che serve (`overview.keep` in `CLEAN`, prima della cache): agenda della finestra,
+  lezioni di oggi, voti ed eventi senza i motivi delle giustificazioni. Note disciplinari, argomenti delle lezioni dei
+  giorni passati e il resto della risposta si scartano appena arrivano. Quanto resta in memoria per utente lo stampa
+  lo script di verifica.
+- Se ClasseViva risponde in modo inatteso (errore, liste mancanti, lezioni senza data) si torna alle richieste separate
+  per un'ora, con un avviso nel log; se mancano solo gli eventi, le assenze recenti usano la richiesta di sempre. Con
+  ClasseViva non disponibile (blocco, 429, coda) invece non si prova il "piano B": sarebbero richieste in più proprio
+  quando non vanno fatte.
+- Vicino alla fine dell'anno scolastico (se la finestra passa il 30 giugno) e d'estate non si usa.
+
+È spento di default: [scripts/check_overview.py](../scripts/check_overview.py) verifica con un account vero che
+l'overview contenga le stesse voci delle richieste di sempre (agenda dei prossimi e degli ultimi 30 giorni, registro di
+oggi, voti e assenze della finestra), stampando solo conteggi, id e nomi dei campi diversi. Controlla anche
+la richiesta delle assenze per intervallo, che Profilo e Home usano con l'overview spento. Prima prova, 29/11/2026, con
+l'overview dei soli prossimi 30 giorni: agenda uguale (24 voci su 24), 236 ms contro 148 dell'agenda; con l'anno intero
+voti uguali tranne `weightFactor`, assenze uguali, ma 575 ms e 667 KB in memoria per utente, da qui la finestra di 60
+giorni invece dell'anno.
+
+### Limiti verso ClasseViva ([upstream.py](../app/upstream.py))
+
+Tutte le richieste a ClasseViva partono dall'IP del server, per tutti gli utenti, e ClasseViva è dietro **Akamai**, un
+servizio anti-bot: un blocco arriva come `403` con una pagina HTML "Access Denied" (riferimento `errors.edgesuite.net`).
+Visti da fuori, centinaia di account diversi che fanno login dallo stesso IP assomigliano a un attacco: i limiti servono
+a non dare motivi per bloccarci e, se succede lo stesso, a smettere subito di insistere.
+
+`GatedAdapter` è un adapter di `requests` montato su ogni sessione che parla con ClasseViva: quella di ogni `Utente`
+(`upstream.attach`, al login), quella dei download (`upstream.mount` in `_open`) e quella del worker della bacheca. Vede
+quindi ogni singola richiesta HTTP, anche i tre passi del login fatti dentro Classeviva.py.
+
+| Meccanismo | Comportamento | Impostazione |
+|---|---|---|
+| Budget di richieste | token bucket: media al secondo e picco; chi non trova un gettone aspetta il turno, oltre l'attesa massima `503 busy` | `UPSTREAM_RATE_PER_SECOND` (5), `UPSTREAM_BURST` (15), `UPSTREAM_MAX_WAIT_SECONDS` (8) |
+| Budget di login | un secondo bucket solo per l'inizio del login (`login.php`), fino a un terzo del minuto insieme | `UPSTREAM_LOGINS_PER_MINUTE` (30) |
+| Chiamate in corso | `upstream.slot()`, un `asyncio.Semaphore` attorno a ogni `to_thread` verso ClasseViva (attesa async, nessun thread occupato) | `UPSTREAM_MAX_CONCURRENT` (6) |
+| Blocco di Akamai | interruttore aperto 30 minuti, poi 1 ora, poi 2 (finché non torna una risposta buona); log `ERROR` "ClasseViva BLOCCATO" | — |
+| 429 | interruttore aperto per `Retry-After` (60 s se manca) | — |
+| Guasti | 5 errori 5xx o di rete in 60 secondi: interruttore aperto 1 minuto, raddoppia fino a 10 | — |
+| Contatori | ogni 5 minuti una riga di log `ClasseViva: ...` (richieste, login, esiti, rifiutate, cache), nessun dato personale | — |
+
+Con l'interruttore aperto nessuna richiesta parte: chi ha una risposta in cache la riceve, gli altri `503
+classeviva_unavailable` con `Retry-After`. Al login questi 503 non contano come password sbagliata. Il 403 di Akamai si
+riconosce dal contenuto (non dal codice), perché un 403 di ClasseViva vuol dire sessione scaduta: confonderli
+fermerebbe tutti per mezz'ora.
+
+> **Scelta: limiti in memoria, per processo.** Bastano perché l'API gira con un solo processo; il worker della bacheca
+> ha i suoi (con i valori di default) e fa poche richieste ogni 15 minuti. Cambiare un valore richiede di riavviare
+> l'API, e il riavvio fa rifare il login a tutti: meglio partire prudenti e alzare solo guardando i contatori.
 
 ### Cosa fa ogni endpoint
 
@@ -359,7 +450,7 @@ async CvSession.call(method, *args)
 | `POST /auth/login`, `GET /auth/me` | `accedi()`, `carta()` | profilo e scuola; la scuola viene caricata una volta al login e tenuta nella sessione, non nel JWT |
 
 > **Scelta: nessun dato di ClasseViva salvato.** Il backend è un proxy che normalizza. Non c'è sincronizzazione, non
-> c'è un database di voti: i dati sono sempre quelli di ClasseViva (al massimo vecchi di 60 secondi) e un furto del
+> c'è un database di voti: i dati sono quelli di ClasseViva (di solito vecchi al massimo di qualche minuto) e un furto del
 > database non espone niente degli studenti. Il prezzo è la latenza: ogni pagina dipende dalla velocità di ClasseViva.
 
 ---
@@ -534,6 +625,16 @@ Esegue un giro all'avvio (disattivabile con `BACHECA_FETCH_RUN_ON_START=false`),
 SIGTERM ferma il processo anche durante una lettura lunga. Un'eccezione inattesa viene registrata e il giro successivo
 riparte: un processo periodico non deve morire per un errore singolo.
 
+Per non dare ad Akamai un accesso in più dall'IP del server a ogni giro:
+
+- **fascia oraria**: i giri chiamano ClasseViva solo tra `BACHECA_FETCH_START` e `BACHECA_FETCH_END` (06:30 e 21:00,
+  `Window` in run_periodic.py). Le comunicazioni pubblicate di notte arrivano al primo giro della mattina, che coincide
+  con la fine del silenzio delle notifiche push (06:30);
+- **una sessione per più giri**: `fetch_board` tiene l'`Utente` dell'account di servizio tra un giro e l'altro (prima
+  ogni giro faceva un login, 96 al giorno). Classeviva.py rifà il login dopo 90 minuti; se ClasseViva chiude la sessione
+  prima (401/403) si rifà il login una volta nello stesso giro. Dopo un errore, e all'inizio della notte, la sessione si
+  dimentica e il giro dopo parte da un login nuovo.
+
 ---
 
 ## 10. Notifiche push
@@ -624,9 +725,12 @@ Tutte le impostazioni sono in `Settings` ([config.py](../app/config.py)), lette 
 | Rate limit | `RATE_LIMIT_IP`, `RATE_LIMIT_USER`, `RATE_LIMIT_UPSTREAM`, `LOGIN_ATTEMPTS`, `LOGIN_FAILURES` | 300, 60, 20, 5, 10 |
 | Orari | `SCHEDULE_SOURCE`, `DATA_DIR`, `DATABASE_URL` | `json`, `backend/data`, — |
 | Download | `MAX_DOWNLOAD_MB`, `MAX_PARALLEL_DOWNLOADS` | 250, 2 |
-| Varie | `CACHE_TTL_SECONDS`, `TIMEZONE` | 60, `Europe/Rome` |
+| Cache | `CACHE_TTL_SECONDS` (fresco per i metodi senza durata propria), `CACHE_STALE_SECONDS` (conservazione) | 300, 1800 |
+| Sessioni ClasseViva | `CLASSEVIVA_SESSION_MAX_MINUTES` (riuso oltre i 90 minuti della libreria), `CLASSEVIVA_OVERVIEW` | 240, false |
+| Verso ClasseViva | `UPSTREAM_RATE_PER_SECOND`, `UPSTREAM_BURST`, `UPSTREAM_MAX_CONCURRENT`, `UPSTREAM_LOGINS_PER_MINUTE`, `UPSTREAM_MAX_WAIT_SECONDS` | 5, 15, 6, 30, 8 |
+| Varie | `TIMEZONE` | `Europe/Rome` |
 | Push | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `PUSH_CHECK_SECONDS`, `PUSH_QUIET_START`, `PUSH_QUIET_END` | spente, 60, 22:00, 06:30 |
-| Worker | `CLASSVIVA_USERNAME`, `CLASSVIVA_PASSWORD`, `BACHECA_FETCH_INTERVAL_SECONDS`, `BACHECA_OCR_ENABLED`, `BACHECA_OCR_MIN_AFFIDABILITA`, `OCR_URL`, `OCR_TOKEN`, `OCR_TIMEOUT_SECONDS` | —, —, 900, true, `alta`, —, —, 1800 |
+| Worker | `CLASSVIVA_USERNAME`, `CLASSVIVA_PASSWORD`, `BACHECA_FETCH_INTERVAL_SECONDS`, `BACHECA_FETCH_START`, `BACHECA_FETCH_END`, `BACHECA_OCR_ENABLED`, `BACHECA_OCR_MIN_AFFIDABILITA`, `OCR_URL`, `OCR_TOKEN`, `OCR_TIMEOUT_SECONDS` | —, —, 900, 06:30, 21:00, true, `alta`, —, —, 1800 |
 
 Le variabili del worker non fanno parte di `Settings`: gli script le leggono da `.env` + ambiente per conto loro, così
 il worker funziona senza le impostazioni obbligatorie dell'API (non ha `JWT_SECRET` né database).
@@ -687,6 +791,9 @@ Strategia:
 
 - **ClasseViva finto**: `conftest.py` sostituisce `classeviva.Utente` con `FakeUtente` (password `"good"` = login ok)
   che restituisce dati realistici e registra le chiamate. Nessun test parla con ClasseViva.
+- **HTTP finto sotto Classeviva.py**: i test di [test_upstream.py](../tests/test_upstream.py) sostituiscono
+  `HTTPAdapter.send` con risposte costruite a mano (pagina di Akamai, 429, 5xx, errori di rete) e verificano interruttore,
+  budget e che dopo un blocco non parta più niente, anche con la libreria vera.
 - **Funzioni pure**: medie, ore perse, classi articolate, affidabilità OCR, unione delle comunicazioni, messaggi push
   sono testati direttamente.
 - **Database**: SQLite di default (con le foreign key accese, come PostgreSQL), PostgreSQL con `TEST_DATABASE_URL`.
@@ -706,7 +813,7 @@ Strategia:
 
 | Scelta | Perché | Cosa costa |
 |---|---|---|
-| **Un solo processo** (sessioni, rate limit, slot dei download, task push in memoria) | niente Redis né infrastruttura in più su un Raspberry; le sessioni in memoria sono anche ciò che rende la password irrecuperabile dopo un riavvio | niente scalabilità orizzontale; un riavvio chiede a tutti di rifare il login; più istanze manderebbero notifiche doppie e avrebbero limiti separati |
+| **Un solo processo** (sessioni, cache, rate limit, limiti verso ClasseViva, slot dei download, task push in memoria) | niente Redis né infrastruttura in più su un Raspberry; le sessioni in memoria sono anche ciò che rende la password irrecuperabile dopo un riavvio | niente scalabilità orizzontale; un riavvio chiede a tutti di rifare il login; più istanze manderebbero notifiche doppie e avrebbero limiti separati |
 | **Proxy senza persistenza** dei dati ClasseViva | nessun dato personale da proteggere a riposo, dati sempre aggiornati | ogni pagina dipende dalla velocità e dalla disponibilità di ClasseViva |
 | **Password cifrata con chiave nel JWT** | ri-login automatico senza password in chiaro sul server né sul dispositivo | la chiave nel token è leggibile; dopo un riavvio serve di nuovo la password |
 | **Classeviva.py in thread con lock per sessione** | la libreria è sincrona sotto metodi async; l'event loop resta libero | un utente fa una chiamata ClasseViva alla volta; un `asyncio.run` per chiamata |
@@ -745,8 +852,20 @@ progetto cresce.
    aperta.
 6. **`media_generale` è la media semplice delle medie di materia**, non la media pesata di tutti i voti: ogni materia
    conta uguale, qualunque sia il numero dei suoi voti. Va tenuto presente se i numeri vengono confrontati con quelli
-   mostrati da ClasseViva.
+   mostrati da ClasseViva. Il frontend ricalcola le medie per periodo (`frontend/src/lib/grades.js`): per il Galilei
+   il peso di ClasseViva (`weightFactor`) non conta, ogni voto vale uguale, e la media della materia è quella di
+   scritti e orali × 2/3 + quella dei pratici × 1/3; per le altre scuole è la media pesata di questo endpoint.
 7. **Credenziali dell'account di servizio in chiaro** in `deploy/.env` (permessi 600). È inevitabile per un login
    automatico, ma quell'account vede la bacheca della scuola: conviene che sia un account con il minimo dei permessi.
 8. **Il limite per IP vale anche per `/health`** e per le richieste che poi falliscono l'autenticazione: è voluto
    (protegge da tutto), ma con molti studenti dietro lo stesso IP scolastico 300/min è il primo limite che si incontra.
+9. **La durata vera delle sessioni ClasseViva non è nota.** Le sessioni si tengono fino a
+   `CLASSEVIVA_SESSION_MAX_MINUTES` (240) invece dei 90 minuti della libreria; se durano meno, ogni tentativo con una
+   sessione già chiusa costa una richiesta e qualche decimo di secondo in più. Il valore va tarato con il log
+   (deploy/DEBUG.md). Ogni login fa ancora 3 richieste: la terza (`whoami`) servirebbe solo al primo, ma in
+   Classeviva.py è anche il controllo che la password sia giusta, e toglierla senza conoscere le risposte di ClasseViva
+   a una password sbagliata rischierebbe di non accorgersi più di una password cambiata.
+10. **Il worker non legge la bacheca tra le 21 e le 6:30.** Una variazione pubblicata la sera tardi per il giorno dopo
+    arriva al primo giro della mattina (le notifiche push, comunque, di notte sono in silenzio fino alle 6:30).
+11. **I limiti verso ClasseViva sono stime.** Akamai non pubblica le sue soglie: i valori di
+    `UPSTREAM_*` sono prudenti e vanno tarati con la riga `ClasseViva: ...` dei log (deploy/DEBUG.md).

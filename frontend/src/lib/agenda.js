@@ -52,6 +52,34 @@ export function upcomingRange(today = new Date(), days = 14) {
 	return { da: dateKey(today), a: dateKey(addDays(today, days - 1)) }
 }
 
+/**
+ * Le schermate dei "prossimi giorni" (Home 14, Compiti e materia 30) chiedono tutte lo stesso intervallo, di
+ * UPCOMING_WINDOW_DAYS giorni, e ognuna tiene i giorni che le servono: una sola richiesta a ClasseViva invece di due.
+ */
+export const UPCOMING_WINDOW_DAYS = 30
+
+/**
+ * Profilo e Home mostrano le assenze degli ultimi RECENT_DAYS giorni (la pagina Presenze tutto l'anno): è la parte
+ * passata della finestra dell'overview del backend (PAST_DAYS in app/overview.py), che arriva insieme all'agenda.
+ */
+export const RECENT_DAYS = 30
+
+/** Gli ultimi `days` giorni fino a oggi, senza uscire dall'anno scolastico (1° settembre - 30 giugno). */
+export function recentRange(today = new Date(), days = RECENT_DAYS) {
+	const year = today.getMonth() >= 8 ? today.getFullYear() : today.getFullYear() - 1
+	const first = dateKey(new Date(year, 8, 1, 12))
+	const last = dateKey(new Date(year + 1, 5, 30, 12))
+	const a = [dateKey(today), last].sort()[0]
+	const da = [dateKey(addDays(today, -days)), a].sort()[0]
+	return { da: da < first ? first : da, a }
+}
+
+/** Gli elementi dell'agenda da oggi ai prossimi `days` giorni (compresi). */
+export function withinDays(items, today, days) {
+	const last = upcomingRange(today, days).a
+	return items.filter((item) => item.date <= last)
+}
+
 /** Chiave stabile di una comunicazione della bacheca (per letta/nascosta). */
 export function boardKey(item) {
 	return `${item.codice}-${item.id}`

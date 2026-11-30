@@ -4,7 +4,7 @@ import { Icon } from '../../components/Icon.jsx'
 import { ErrorMessage, LinkButton, SectionHeading, Skeleton } from '../../components/ui.jsx'
 import { boardKey } from '../../lib/agenda.js'
 import { useApp } from '../../lib/appContext.js'
-import { useAbsences, useBoard, useGrades, useLessons, usePersistentFlags } from '../../lib/data.js'
+import { useBoard, useGrades, useLessons, usePersistentFlags, useRecentAbsences } from '../../lib/data.js'
 import { addDays, dateKey, formatDateTime, formatKickerDate, formatNumber, relativeDay, schoolDisplayName, teacherShort, titleCase } from '../../lib/format.js'
 import { useToast } from '../../lib/toast.js'
 import { allGrades, averageAt, currentTerm, generalAverage, gradeTone, subjectsForTerm, termsOf } from '../../lib/grades.js'
@@ -154,7 +154,7 @@ function GradesOverview() {
 
 function AttendanceCard() {
 	const { navigate } = useApp()
-	const absences = useAbsences()
+	const absences = useRecentAbsences()
 	const summary = absences.data?.riepilogo
 	const events = absences.data?.eventi ?? []
 	const absenceEvents = events.filter((event) => event.tipo === 'assenza')
@@ -186,6 +186,7 @@ function AttendanceCard() {
 					</div>
 				</div>
 			)}
+			{summary && <p className="card-hint">Ultimi 30 giorni. Tutto l'anno è in Vedi dettagli.</p>}
 		</section>
 	)
 }

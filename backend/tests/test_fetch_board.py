@@ -1,6 +1,9 @@
 import json
 
 import asyncio
+import logging
+
+import pytest
 
 from scripts.bacheca_fetch.fetch_bacheca import DEFAULT_PATTERN, download_attachments, filter_board, save_matches
 
@@ -137,3 +140,101 @@ def test_periodic_cycle_survives_unexpected_errors(monkeypatch, caplog):
   monkeypatch.setattr(run_periodic.fetch_bacheca, "main", boom)
   asyncio.run(run_periodic.cycle(["--output", "x.json"], with_ocr=False))  # non deve sollevare
   assert "Errore inatteso" in caplog.text
+
+
+# ---------- sessione tenuta tra un giro e l'altro, fascia oraria ----------
+class ServiceUser:
+  """Utente finto del worker: conta istanze e login; `expire` fa rispondere alla bacheca come a una sessione chiusa."""
+  created = logins = 0
+  expire = 0
+  fail = False
+
+  def __init__(self, username, password):
+    ServiceUser.created += 1
+    self.id, self.password, self.inizio = username, password, None
+
+  async def accedi(self):
+    if self.inizio is None:
+      ServiceUser.logins += 1
+      self.inizio = "adesso"
+
+  async def bacheca(self):
+    from app import upstream
+    from classeviva import eccezioni
+    if ServiceUser.fail:
+      raise eccezioni.ErroreHTTP("errore")
+    if ServiceUser.expire:
+      ServiceUser.expire -= 1
+      upstream._local.status = 401  # come il GatedAdapter con la risposta vera
+      raise eccezioni.ErroreHTTP("sessione scaduta")
+    return [{"cntTitle": "avviso"}]
+
+
+@pytest.fixture
+def service_user(monkeypatch):
+  import classeviva
+  from scripts.bacheca_fetch import fetch_bacheca
+  monkeypatch.setattr(classeviva, "Utente", ServiceUser)
+  ServiceUser.created = ServiceUser.logins = ServiceUser.expire = 0
+  ServiceUser.fail = False
+  fetch_bacheca.forget_session()
+  yield fetch_bacheca
+  fetch_bacheca.forget_session()
+
+
+def test_worker_keeps_its_session_between_cycles(service_user):
+  for _ in range(3):
+    asyncio.run(service_user.fetch_board("S123X", "segreta"))
+  assert ServiceUser.created == 1 and ServiceUser.logins == 1
+
+
+def test_worker_logs_in_again_when_classeviva_closed_the_session(service_user):
+  asyncio.run(service_user.fetch_board("S123X", "segreta"))
+  ServiceUser.expire = 1
+  _, board = asyncio.run(service_user.fetch_board("S123X", "segreta"))
+  assert board and ServiceUser.created == 1 and ServiceUser.logins == 2
+
+
+def test_worker_starts_from_a_new_login_after_an_error(service_user):
+  asyncio.run(service_user.fetch_board("S123X", "segreta"))
+  ServiceUser.fail = True
+  with pytest.raises(RuntimeError):
+    asyncio.run(service_user.fetch_board("S123X", "segreta"))
+  ServiceUser.fail = False
+  asyncio.run(service_user.fetch_board("S123X", "segreta"))
+  assert ServiceUser.created == 2
+
+
+def test_worker_window():
+  from datetime import time
+  from scripts.bacheca_fetch.run_periodic import active
+  start, end = time(6, 30), time(21, 0)
+  assert not active(time(6, 29), start, end) and active(time(6, 30), start, end)
+  assert active(time(20, 59), start, end) and not active(time(21, 0), start, end)
+  assert active(time(23, 0), time(22, 0), time(2, 0)) and not active(time(3, 0), time(22, 0), time(2, 0))
+  assert active(time(3, 0), start, start)  # inizio = fine: sempre attivo
+
+
+def test_worker_makes_no_requests_outside_the_window(monkeypatch, service_user, caplog):
+  from datetime import time
+  from scripts.bacheca_fetch import run_periodic
+  calls = []
+
+  async def fetch(args):
+    calls.append(args)
+    return 0
+  monkeypatch.setattr(run_periodic.fetch_bacheca, "main", fetch)
+  caplog.set_level(logging.INFO, "skedoo.bacheca_fetch")
+  window = run_periodic.Window(time(6, 30), time(21, 0))
+  for now in (time(5, 0), time(23, 59), time(7, 0)):
+    monkeypatch.setattr(run_periodic, "_now", lambda now=now: now)
+    asyncio.run(run_periodic.scheduled_cycle(["--output", "x.json"], False, window))
+  assert len(calls) == 1  # solo alle 7:00
+  assert "Fuori dalla fascia 06:30-21:00" in caplog.text and "riprendo" in caplog.text
+
+
+def test_worker_window_must_be_a_time(monkeypatch):
+  from scripts.bacheca_fetch.run_periodic import _clock
+  monkeypatch.setenv("BACHECA_FETCH_START", "6.30")
+  with pytest.raises(ValueError):
+    _clock("BACHECA_FETCH_START", "06:30")

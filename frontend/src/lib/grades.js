@@ -1,8 +1,18 @@
 import { titleCase } from './format.js'
 
-// Stesse regole del backend (app/grades.py): media pesata, esclusi annullati, "non fa media", giudizi e pesi non positivi.
+/** Voto che entra nella media: non annullato, non segnato "non fa media", numerico (i giudizi no). */
+function inAverage(grade) {
+	return !grade.annullato && grade.fa_media !== false && grade.valore != null
+}
+
+// Le altre scuole, stesse regole del backend (app/grades.py): media pesata con i pesi di ClasseViva, pesi non positivi esclusi.
 export function counted(grade) {
-	return !grade.annullato && grade.fa_media !== false && grade.valore != null && (grade.peso == null || grade.peso > 0)
+	return inAverage(grade) && (grade.peso == null || grade.peso > 0)
+}
+
+/** I voti che contano nella media: al Galilei (`practicalSplit`) il peso non conta, quindi anche quelli con peso 0. */
+export function countedFor(practicalSplit) {
+	return practicalSplit ? inAverage : counted
 }
 
 export function weightedAverage(grades) {
@@ -12,19 +22,25 @@ export function weightedAverage(grades) {
 	return valid.reduce((sum, grade) => sum + grade.valore * (grade.peso || 1), 0) / total
 }
 
+/** Media semplice: ogni voto vale uguale, qualunque peso abbia su ClasseViva. */
+export function plainAverage(grades) {
+	const valid = grades.filter(inAverage)
+	return valid.length ? valid.reduce((sum, grade) => sum + grade.valore, 0) / valid.length : null
+}
+
 export function isPractical(grade) {
 	return /pratic/i.test(grade.tipo ?? '')
 }
 
 /**
- * Media di una materia. Con `practicalSplit` (scuole Galilei) i pratici valgono meno:
- * media di scritti e orali × 2/3 + media dei pratici × 1/3; se c'è un solo gruppo vale la sua media.
- * Dentro ogni gruppo restano i pesi di ClasseViva (a pesi uguali è la media semplice).
+ * Media di una materia. Con `practicalSplit` (scuole Galilei) il peso di ClasseViva non conta e i pratici valgono
+ * meno: media semplice di scritti e orali × 2/3 + media semplice dei pratici × 1/3; se c'è un solo gruppo vale la
+ * sua media. Le altre scuole: media pesata con i pesi di ClasseViva.
  */
 export function subjectAverage(grades, practicalSplit = false) {
 	if (!practicalSplit) return weightedAverage(grades)
-	const theory = weightedAverage(grades.filter((grade) => !isPractical(grade)))
-	const practical = weightedAverage(grades.filter(isPractical))
+	const theory = plainAverage(grades.filter((grade) => !isPractical(grade)))
+	const practical = plainAverage(grades.filter(isPractical))
 	if (theory == null || practical == null) return theory ?? practical
 	return theory * (2 / 3) + practical * (1 / 3)
 }
@@ -89,7 +105,7 @@ export function gradeCounts(subjects) {
  * la media generale calcolata con i voti fino a quella data.
  */
 export function averageTimeline(subjects, maxPoints = 10) {
-	const dates = [...new Set(subjects.flatMap((subject) => subject.voti.filter(counted).map((grade) => grade.data)))].sort()
+	const dates = [...new Set(subjects.flatMap((subject) => subject.voti.filter(countedFor(subject.practicalSplit)).map((grade) => grade.data)))].sort()
 	const points = dates.map((date) => {
 		const averages = subjects
 			.map((subject) => subjectAverage(subject.voti.filter((grade) => grade.data <= date), subject.practicalSplit))
@@ -126,15 +142,14 @@ export function usualWeight(grades) {
  * Voto minimo (a passi di 0.25, da 1 a 10) per portare la media della materia a `target` con un
  * nuovo voto di peso ordinario; con `practical` il nuovo voto è un pratico (conta solo se la
  * materia usa practicalSplit). `value` > 10: non basta neanche un 10.
- * Il peso ordinario è il più frequente tra i voti dello stesso gruppo: ClasseViva non usa sempre
- * peso 1 (alcune scuole mandano 100 = 100%) e un nuovo voto da 1 contro voti da 100 non conterebbe nulla.
+ * Il peso ordinario è il più frequente tra i voti: ClasseViva non usa sempre peso 1 (alcune scuole mandano
+ * 100 = 100%) e un nuovo voto da 1 contro voti da 100 non conterebbe nulla. Al Galilei il peso non conta.
  * Si provano i voti uno per uno invece di invertire la formula: funziona con qualunque media.
  */
 export function requiredGrade(subject, target, { practical = false } = {}) {
-	const valid = subject.voti.filter(counted)
 	const split = Boolean(subject.practicalSplit)
-	const group = split ? valid.filter((grade) => isPractical(grade) === practical) : valid
-	const peso = usualWeight(group.length ? group : valid)
+	const valid = subject.voti.filter(countedFor(split))
+	const peso = split ? 1 : usualWeight(valid)
 	const tipo = split && practical ? 'Pratico' : 'Scritto'
 	const reaches = (valore) => subjectAverage([...valid, { valore, peso, tipo }], split) >= target - 1e-9
 	let value = 10.25

@@ -10,7 +10,9 @@ app/
   main.py        app FastAPI, lifespan, middleware (limite IP, body, header), CORS, router
   config.py      tutte le impostazioni (da .env) e i controlli per la produzione
   security.py    JWT, rate limiter, dipendenza `current_session` usata da ogni endpoint protetto
-  classeviva.py  sessioni ClasseViva (login, cache, ri-login) e traduzione degli errori
+  classeviva.py  sessioni ClasseViva (login, cache per utente, ri-login) e traduzione degli errori
+  upstream.py    uscita verso ClasseViva: limiti globali, interruttore (blocco Akamai, 429, guasti), contatori
+  overview.py    agenda, lezioni di oggi, voti e assenze recenti con una richiesta (CLASSEVIVA_OVERVIEW, spento)
   errors.py      formato errori {"code","message"}
   auth.py        POST /auth/login, GET /auth/me, POST /auth/refresh, POST /auth/logout
   schedules.py   orari (JSON o DB) + endpoint /schedules
@@ -28,6 +30,7 @@ app/
   school.py      orari, variazioni e push solo per gli utenti dell'ITT Galilei (403 `school_not_supported`)
   db.py          tabelle SQLAlchemy (classes, lessons, push_subscriptions, push_sent)
 scripts/import_schedules.py             importa i JSON nel database
+scripts/check_overview.py               confronta overview e richieste di sempre con un account vero (prima di CLASSEVIVA_OVERVIEW)
 scripts/generate_vapid.py               genera le chiavi VAPID delle notifiche push
 scripts/send_test_push.py               notifica di prova ai dispositivi di una classe
 scripts/healthcheck.py                  healthcheck del container API
@@ -141,6 +144,8 @@ Formato `{"code": "...", "message": "..."}`. Le validazioni dei parametri rispon
 | 422 | `invalid_range`, `range_too_large`, `invalid_parameter`, `date_out_of_range` | date di agenda e assenze |
 | 429 | `rate_limited`, `too_many_attempts` | troppe richieste (header `Retry-After`) |
 | 502 | `classeviva_error` | ClasseViva non risponde |
+| 503 | `classeviva_unavailable` | ClasseViva ci blocca, ci limita (429) o è guasto: per un po' non lo si chiama (header `Retry-After`) |
+| 503 | `busy` | troppe richieste a ClasseViva da tutto il server in questo momento (header `Retry-After`) |
 | 500 | `internal_error` | errore inatteso, dettagli solo nei log |
 | 503 | `database_unavailable`, `changes_unavailable` | DB o dati locali non disponibili |
 | 503 | `push_disabled` | notifiche push non configurate (mancano `VAPID_*` o `DATABASE_URL`) |
@@ -153,6 +158,9 @@ fornisce il contenuto come file).
 
 - JWT HS256 con `sub`, `sid`, `iss`, `aud`, `iat`, `exp` obbligatori.
 - Rate limit (finestra di 1 minuto, in memoria): per IP 300, per utente 60, in più 20 sugli endpoint che chiamano ClasseViva (voti, agenda, lezioni, assenze, bacheca, didattica), login 5 per (IP, username); dopo 10 password sbagliate in 15 minuti blocco temporaneo.
+- Verso ClasseViva, per tutto il server (`app/upstream.py`): `UPSTREAM_RATE_PER_SECOND` richieste al secondo (picco
+  `UPSTREAM_BURST`), `UPSTREAM_LOGINS_PER_MINUTE` login al minuto, `UPSTREAM_MAX_CONCURRENT` chiamate insieme; con il
+  blocco di Akamai, un 429 o errori ripetuti si smette di chiamare per un po' e si risponde 503.
 - Body max 16 KB, header di sicurezza, CORS e host espliciti, `/docs` spento in produzione.
 - Download: il file passa a pezzi da 64 KB senza stare in memoria, al massimo `MAX_DOWNLOAD_MB` (250) e
   `MAX_PARALLEL_DOWNLOADS` (2) per utente; i redirect si seguono solo in https verso `*.spaggiari.eu`.
@@ -195,7 +203,8 @@ TEST_DATABASE_URL=postgresql://… python -m pytest -q tests/test_db.py   # su P
 ### Aggiornamento periodico della bacheca
 
 Il runner usa `CLASSVIVA_USERNAME` e `CLASSVIVA_PASSWORD` da `.env` o
-dall'ambiente del processo. Esegue subito un fetch e poi ogni 15 minuti:
+dall'ambiente del processo. Esegue subito un fetch e poi ogni 15 minuti, solo tra le 06:30 e le 21:00, tenendo la
+sessione ClasseViva da un giro all'altro:
 
 ```bash
 python -m scripts.bacheca_fetch.run_periodic
@@ -205,6 +214,8 @@ Variabili opzionali:
 
 - `BACHECA_FETCH_INTERVAL_SECONDS`: intervallo in secondi, maggiore di zero;
 - `BACHECA_FETCH_RUN_ON_START=false`: salta il fetch iniziale;
+- `BACHECA_FETCH_START`, `BACHECA_FETCH_END`: fascia oraria `HH:MM` in cui si chiama ClasseViva (default `06:30` e
+  `21:00`, ora di `TIMEZONE`; uguali = sempre);
 - `CLASSVIVA_BOARD_OUTPUT`: JSON prodotto (default `data/bacheca_fetch/board_matches.json`);
 - `CLASSVIVA_BOARD_ATTACHMENTS`: directory degli allegati;
 - `BACHECA_FETCH_LOG_LEVEL`: livello di logging, default `INFO`.
