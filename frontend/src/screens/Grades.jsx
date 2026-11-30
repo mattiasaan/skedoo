@@ -49,7 +49,7 @@ function AverageCard({ subjects }) {
 		<article className="card average-card">
 			<div className="average-card__top">
 				<div>
-					<p className="card-kicker">Media generale ponderata</p>
+					<p className="card-kicker">Media generale</p>
 					<div className="average-card__value">
 						<strong className={`tone-text--${gradeTone(average)}`}>{formatNumber(average)}</strong>
 						<span className={`badge badge--pill badge--soft-case ${average != null && average < 6 ? 'badge--danger' : 'badge--accent'}`}>
@@ -133,7 +133,7 @@ function Simulator({ subjects }) {
 			<button aria-controls="simulator-body" aria-expanded={open} className="simulator-card__heading" onClick={() => setOpen((value) => !value)} type="button">
 				<span className="icon-tile"><Icon name="clipboard" size={18} /></span>
 				<span>
-					<strong className="simulator-card__title">Simulatore Media &amp; Obiettivo</strong>
+					<strong className="simulator-card__title">Simulatore di media e obiettivo</strong>
 					<small>{open ? 'Calcolo del prossimo voto necessario' : `${subject.name}: tocca per calcolare il voto necessario`}</small>
 				</span>
 				<Icon className="simulator-card__chevron" name="chevronDown" size={18} />
@@ -234,7 +234,7 @@ function Comparison({ subjects }) {
 	if (!rows.length) return null
 	return (
 		<section className="card comparison-card" aria-labelledby="comparison-heading">
-			<h3 id="comparison-heading">Confronto Medie &amp; Soglia 6.0</h3>
+			<h3 id="comparison-heading">Confronto medie e soglia del 6</h3>
 			<p className="card-hint">Benchmark sufficienza ministeriale</p>
 			<div className="comparison">
 				<span className="comparison__threshold" aria-hidden="true" />
@@ -259,7 +259,7 @@ function SubjectsSection({ subjects }) {
 	const list = showAll ? subjects : subjects.slice(0, COLLAPSED_SUBJECTS)
 	return (
 		<section className="grades-layout__subjects" aria-labelledby="subjects-heading">
-			<SectionHeading aside={<span className="section-heading__note">{subjects.length} {subjects.length === 1 ? 'Materia caricata' : 'Materie caricate'}</span>} id="subjects-heading" title="Dettaglio per Materia" />
+			<SectionHeading aside={<span className="section-heading__note">{subjects.length} {subjects.length === 1 ? 'Materia caricata' : 'Materie caricate'}</span>} id="subjects-heading" title="Dettaglio per materia" />
 			<div className="subject-list" id="subject-list">
 				{list.map((subject) => <SubjectCard key={subject.materia} subject={subject} />)}
 			</div>
@@ -286,13 +286,13 @@ function Grades() {
 	const [termChoice, setTermChoice] = useState(null)
 	const term = termChoice ?? currentTerm(grades.data) ?? YEAR
 	const subjects = useMemo(() => subjectsForTerm(grades.data, term === YEAR ? null : term, { practicalSplit: isGalilei }), [grades.data, term, isGalilei])
-	const subtitle = [`Anno Scolastico ${schoolYear()}`, classId ? classLabel(classId) : null].filter(Boolean).join(' • ')
+	const subtitle = [`Anno scolastico ${schoolYear()}`, classId ? classLabel(classId) : null].filter(Boolean).join(' • ')
 
 	return (
 		<div className="page page--grades">
 			<header className="page-header page-header--stacked">
 				<div>
-					<h1>Valutazioni &amp; Medie</h1>
+					<h1>Valutazioni e medie</h1>
 					<p className="page-header__subtitle">{subtitle}</p>
 				</div>
 				<button className={`sync-button${grades.refreshing ? ' sync-button--busy' : ''}`} disabled={grades.refreshing} onClick={sync} type="button">

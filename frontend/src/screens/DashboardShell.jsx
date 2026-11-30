@@ -68,7 +68,7 @@ function useTaskFlags(toast) {
 	const toggleSaved = useCallback((key) => {
 		const wasSaved = Boolean(savedTasks[key])
 		setSaved(key, !wasSaved)
-		toast(wasSaved ? 'Rimosso dai salvati' : 'Salvato: lo ritrovi in Compiti & Verifiche', {
+		toast(wasSaved ? 'Rimosso dai salvati' : 'Salvato: lo ritrovi in Compiti e verifiche', {
 			action: { label: 'Annulla', onClick: () => setSaved(key, wasSaved) },
 		})
 	}, [savedTasks, setSaved, toast])
@@ -158,7 +158,7 @@ function DashboardShell({ user, classId, onLogout, onChangeClass, otherAccount, 
 								<div>
 									<div className="topbar__title-row">
 										<strong className="topbar__brand">Skedoo</strong>
-										<span className="badge badge--accent">CV Synced</span>
+										<span className="badge badge--accent">Sincronizzato</span>
 									</div>
 									<small><span aria-hidden="true" className="live-dot" />{school || 'ClasseViva'}</small>
 								</div>

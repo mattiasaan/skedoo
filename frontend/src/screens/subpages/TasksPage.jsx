@@ -38,7 +38,7 @@ function TasksPage() {
 				backLabel="Home"
 				onBack={() => navigate('home')}
 				subtitle={`Prossimi ${DAYS} giorni dall'agenda ClasseViva`}
-				title="Compiti & Verifiche"
+				title="Compiti e verifiche"
 			/>
 
 			<div className="subpage-toolbar">

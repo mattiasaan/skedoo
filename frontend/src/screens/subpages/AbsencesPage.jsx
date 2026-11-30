@@ -50,7 +50,7 @@ function AbsencesPage() {
 
 	return (
 		<div className="page page--subpage">
-			<SubPageHeader backLabel="Profilo" onBack={() => navigate('profilo')} subtitle={`Anno scolastico ${schoolYear()}`} title="Presenze & Assenze" />
+			<SubPageHeader backLabel="Profilo" onBack={() => navigate('profilo')} subtitle={`Anno scolastico ${schoolYear()}`} title="Presenze e assenze" />
 
 			{absences.loading && <Skeleton height={70} lines={4} />}
 			{absences.error && !absences.data && <ErrorMessage error={absences.error} onRetry={absences.reload} title="Presenze non disponibili" />}

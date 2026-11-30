@@ -26,9 +26,11 @@
   cursor: pointer;
 }
 
-.legal-page__back:hover {
-  border-color: var(--border-strong);
-  color: var(--text);
+@media (hover: hover) {
+  .legal-page__back:hover {
+    border-color: var(--border-strong);
+    color: var(--text);
+  }
 }
 
 .legal-doc {

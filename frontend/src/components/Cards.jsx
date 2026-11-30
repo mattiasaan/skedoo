@@ -65,7 +65,7 @@ export function LessonRow({ lesson, status, topic }) {
 	)
 }
 
-/** Card "Compiti & Verifiche" (VERIFICA rossa con segnalibro, COMPITI blu con "Completa"). */
+/** Card "Compiti e verifiche" (VERIFICA rossa con segnalibro, COMPITI blu con "Completa"). */
 export function TaskCard({ item }) {
 	const { openDetail, doneTasks, toggleDone, savedTasks, toggleSaved } = useApp()
 	const done = Boolean(doneTasks[item.key])

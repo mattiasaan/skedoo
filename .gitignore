@@ -361,3 +361,6 @@ legal/dpia.md
 /helper/OCR/V5-Gemini/test_images/
 /history/OCR/V4-AI/test_images/
 /helper/orario_dataset/*.pdf
+
+
+/graphify-out

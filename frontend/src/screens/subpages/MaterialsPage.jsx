@@ -31,7 +31,7 @@ function MaterialsPage() {
 
 	return (
 		<div className="page page--subpage">
-			<SubPageHeader backLabel="Profilo" onBack={() => navigate('profilo')} subtitle="Condivisi dai docenti su ClasseViva" title="Didattica & Materiali" />
+			<SubPageHeader backLabel="Profilo" onBack={() => navigate('profilo')} subtitle="Condivisi dai docenti su ClasseViva" title="Didattica e materiali" />
 
 			<SearchField label="Cerca materiali" onChange={setQuery} placeholder="Cerca per nome, cartella o docente" value={query} />
 

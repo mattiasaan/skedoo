@@ -204,7 +204,7 @@ function SubjectPage({ route }) {
 					<ul className="subject-slots">
 						{slots.map((slot) => (
 							<li key={slot.key} title={[slot.day, slot.room].filter(Boolean).join(' • ')}>
-								<strong>{slot.day.slice(0, 3)} <b>{periodLabel({ ore: slot.hours }).replace(/ Ora$/, '')}</b></strong>
+								<strong>{slot.day.slice(0, 3)} <b>{periodLabel({ ore: slot.hours }).replace(/ ora$/, '')}</b></strong>
 								<span>{slot.inizio}–{slot.fine}</span>
 								{!sameRoom && slot.room && <span className="subject-slots__room">{slot.room}</span>}
 							</li>

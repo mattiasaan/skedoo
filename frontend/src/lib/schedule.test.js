@@ -23,7 +23,7 @@ describe('buildDayLessons', () => {
 		const lessons = buildDayLessons(SCHEDULE, TUESDAY)
 		expect(lessons.map((item) => item.materia)).toEqual(['Tedesco', 'Italiano', 'Matematica', 'Sistemi'])
 		expect(lessons[1]).toMatchObject({ inizio: '09:00', fine: '10:40', ore: [2, 3] })
-		expect(periodLabel(lessons[1])).toBe('2ª–3ª Ora')
+		expect(periodLabel(lessons[1])).toBe('2ª–3ª ora')
 		expect(lessons[2].teachers).toEqual(['MORETTI Elena'])
 	})
 

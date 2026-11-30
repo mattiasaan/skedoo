@@ -15,8 +15,10 @@
   font-weight: 600;
 }
 
-.subpage-header__back:hover {
-  background: var(--accent-soft);
+@media (hover: hover) {
+  .subpage-header__back:hover {
+    background: var(--accent-soft);
+  }
 }
 
 .subpage-header__row {
@@ -175,8 +177,10 @@
   text-align: left;
 }
 
-.board-row:hover {
-  border-color: var(--border-strong);
+@media (hover: hover) {
+  .board-row:hover {
+    border-color: var(--border-strong);
+  }
 }
 
 .board-row--unread {
@@ -267,8 +271,10 @@
   font-weight: 600;
 }
 
-.board-card__count:hover {
-  color: var(--accent-text);
+@media (hover: hover) {
+  .board-card__count:hover {
+    color: var(--accent-text);
+  }
 }
 
 .notifications__all {

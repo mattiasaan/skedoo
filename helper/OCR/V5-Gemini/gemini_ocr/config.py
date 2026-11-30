@@ -7,7 +7,7 @@ HERE = Path(__file__).resolve().parent.parent
 
 GEMINI_DEFAULTS = {
     # in ordine di preferenza: se la quota giornaliera del primo è finita si passa al successivo
-    "models": ["gemini-flash-latest", "gemini-flash-lite-latest"],
+    "models": ["gemini-flash-lite-latest", "gemini-flash-latest"],
     "base_url": "https://generativelanguage.googleapis.com/v1beta",
     "scale": 2,                      # ingrandimento del ritaglio prima dell'invio
     "timeout_s": 90,                 # per richiesta (Gemini a volte resta appeso)

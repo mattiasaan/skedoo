@@ -185,7 +185,7 @@ function HomeGalilei() {
 						<SectionHeading
 							aside={<span className="section-heading__note">{hours} {hours === 1 ? 'ora prevista' : 'ore previste'}</span>}
 							id="today-heading"
-							title={listIsToday || !upcomingDay ? 'Orario di Oggi' : `Orario di ${weekdayName(upcomingDay.date)}`}
+							title={listIsToday || !upcomingDay ? 'Orario di oggi' : `Orario di ${weekdayName(upcomingDay.date)}`}
 						/>
 						{schedule.loading && <Skeleton height={76} lines={3} />}
 						{schedule.data && (listLessons.length ? (

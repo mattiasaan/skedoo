@@ -9,6 +9,8 @@
   .topbar {
     min-height: 56px;
     padding-block: 8px;
+    /* PWA su iPhone (status bar translucida): la barra parte sotto notch / Dynamic Island */
+    padding-top: max(8px, env(safe-area-inset-top));
   }
 
   .topbar--rich {
@@ -618,9 +620,11 @@
     text-align: left;
   }
 
-  .sidebar__item:hover {
-    background: var(--surface);
-    color: var(--text-2);
+  @media (hover: hover) {
+    .sidebar__item:hover {
+      background: var(--surface);
+      color: var(--text-2);
+    }
   }
 
   .sidebar__item--active {

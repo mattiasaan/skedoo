@@ -12,9 +12,9 @@ import {
 } from './lib/session.js'
 import { useToast } from './lib/toast.js'
 import { refreshTokenIfStale } from './lib/tokenRefresh.js'
+import { clearApiCache } from './lib/useApi.js'
 
 const LegalPage = lazy(() => import('./screens/LegalPage.jsx'))
-import { clearApiCache } from './lib/useApi.js'
 
 // Schermata da mostrare dopo il login: chi è del Galilei deve prima scegliere la classe.
 function nextScreen(user) {

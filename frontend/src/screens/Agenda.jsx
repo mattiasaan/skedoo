@@ -254,7 +254,7 @@ function Agenda() {
 	return (
 		<div className="page page--agenda">
 			<header className="page-header">
-				<h1>Orario &amp; Agenda</h1>
+				<h1>{isGalilei ? 'Orario e agenda' : 'Agenda'}</h1>
 				<div className="segmented" role="group" aria-label="Vista">
 					{VIEWS.map((item) => (
 						<button

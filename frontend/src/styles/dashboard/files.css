@@ -6,8 +6,10 @@
   transition: border-color 120ms ease;
 }
 
-.material-card--action:hover:not(:disabled) {
-  border-color: var(--accent-line);
+@media (hover: hover) {
+  .material-card--action:hover:not(:disabled) {
+    border-color: var(--accent-line);
+  }
 }
 
 .material-card--action:disabled {
@@ -29,8 +31,10 @@
   transition: border-color 120ms ease;
 }
 
-.attachment-button:hover:not(:disabled) {
-  border-color: var(--accent-line);
+@media (hover: hover) {
+  .attachment-button:hover:not(:disabled) {
+    border-color: var(--accent-line);
+  }
 }
 
 .attachment-button > svg {
@@ -49,9 +53,11 @@
   color: var(--muted);
 }
 
-.material-card--action:hover .download-state__icon,
-.attachment-button:hover .download-state__icon {
-  color: var(--accent-text);
+@media (hover: hover) {
+  .material-card--action:hover .download-state__icon,
+  .attachment-button:hover .download-state__icon {
+    color: var(--accent-text);
+  }
 }
 
 .download-state {

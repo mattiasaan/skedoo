@@ -27,7 +27,7 @@ function ProfileCard() {
 	const school = user?.scuola
 	const schoolLine = [
 		school ? `${schoolDisplayName(school)}${school.provincia ? ` (${school.provincia})` : ''}` : null,
-		classId ? classLabel(classId).replace(/ª /, 'ª Sezione ') : null,
+		classId ? classLabel(classId).replace(/ª /, 'ª sezione ') : null,
 	].filter(Boolean).join(' • ')
 
 	return (
@@ -60,7 +60,7 @@ function ProfileCard() {
 				<span>A.S. {schoolYear()}</span>
 				<i aria-hidden="true">•</i>
 				{absences.data
-					? <span className={pending ? 'tone-text--amber' : 'tone-text--good'}><span className="status-dot" aria-hidden="true" />{pending ? `${pending} da giustificare` : 'Stato Regolare'}</span>
+					? <span className={pending ? 'tone-text--amber' : 'tone-text--good'}><span className="status-dot" aria-hidden="true" />{pending ? `${pending} da giustificare` : 'In regola'}</span>
 					: <span>Stato in verifica</span>}
 			</div>
 		</article>
@@ -80,7 +80,7 @@ function AttendanceSection() {
 
 	return (
 		<section className="profile-section" aria-labelledby="attendance-heading">
-			<SectionHeading aside={<LinkButton onClick={() => navigate('profilo/assenze')}>Dettagli</LinkButton>} icon="pulse" id="attendance-heading" title="Presenze & Assenze" />
+			<SectionHeading aside={<LinkButton onClick={() => navigate('profilo/assenze')}>Dettagli</LinkButton>} icon="pulse" id="attendance-heading" title="Presenze e assenze" />
 			{absences.loading && <Skeleton height={130} lines={1} />}
 			{absences.error && !absences.data && <ErrorMessage error={absences.error} onRetry={absences.reload} title="Presenze non disponibili" />}
 			{summary && (
@@ -127,7 +127,7 @@ function MaterialsSection() {
 				)}
 				icon="book"
 				id="materials-heading"
-				title="Didattica & Materiali Condivisi"
+				title="Didattica e materiali"
 			/>
 			{didactics.loading && <Skeleton height={68} lines={3} />}
 			{didactics.error && !didactics.data && <ErrorMessage error={didactics.error} onRetry={didactics.reload} title="Materiali non disponibili" />}
@@ -213,7 +213,7 @@ function PushRow() {
 		<label className={`settings-row${available ? '' : ' settings-row--disabled'}`}>
 			<span className="settings-row__icon settings-row__icon--plain"><Icon name="bell" size={19} /></span>
 			<span className="settings-row__copy">
-				<strong>Notifiche Push su Questo Dispositivo</strong>
+				<strong>Notifiche push su questo dispositivo</strong>
 				<small>{PUSH_HINTS[support]}</small>
 			</span>
 			<input
@@ -258,13 +258,13 @@ function SettingsSection() {
 
 	return (
 		<section className="profile-section" aria-labelledby="settings-heading">
-			<SectionHeading icon="gear" id="settings-heading" title="Impostazioni & Notifiche" />
+			<SectionHeading icon="gear" id="settings-heading" title="Impostazioni e notifiche" />
 			<div className="settings-card">
 				<AccountRow />
 				<label className="settings-row">
 					<span className="settings-row__icon settings-row__icon--plain"><Icon name="swap" size={19} /></span>
 					<span className="settings-row__copy">
-						<strong>Avvisi Cambi Orario &amp; Supplenze</strong>
+						<strong>Avvisi su cambi d'orario e supplenze</strong>
 						<small>Mostra il badge delle notifiche quando cambia l'orario o arriva una circolare</small>
 					</span>
 					<input checked={alertsOn} className="switch__input" onChange={(event) => toggleAlerts(event.target.checked)} type="checkbox" />
@@ -306,7 +306,7 @@ function SettingsSection() {
 				<button className="settings-row" onClick={syncNow} type="button">
 					<span className="settings-row__icon"><Icon name="refresh" size={18} /></span>
 					<span className="settings-row__copy">
-						<strong>Sincronizza Dati ClasseViva Ora</strong>
+						<strong>Sincronizza ora i dati di ClasseViva</strong>
 						<small>{syncLabel}</small>
 					</span>
 					<Icon className="settings-row__chevron" name="chevron" size={18} />
@@ -320,7 +320,7 @@ function Profile() {
 	const { openDetail } = useApp()
 
 	return (
-		<div className="page page--profile" aria-labelledby="profile-heading">
+		<div className="page page--profile">
 			<div className="profile-layout">
 				<div className="profile-layout__main">
 					<ProfileCard />
@@ -331,7 +331,7 @@ function Profile() {
 					<SettingsSection />
 					<button className="logout-button" onClick={() => openDetail({ type: 'logout' })} type="button">
 						<Icon name="logout" size={18} />
-						Logout dal Profilo
+						Esci
 					</button>
 					<nav className="profile-legal" aria-label="Documenti legali">
 						<a href="#privacy">Privacy</a>

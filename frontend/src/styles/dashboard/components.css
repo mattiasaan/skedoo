@@ -180,8 +180,10 @@
   font-weight: 600;
 }
 
-.chip-button:hover {
-  color: var(--text);
+@media (hover: hover) {
+  .chip-button:hover {
+    color: var(--text);
+  }
 }
 
 .segmented {
@@ -205,8 +207,10 @@
   transition: color 160ms ease, background-color 160ms ease;
 }
 
-.segmented__button:hover {
-  color: var(--text-2);
+@media (hover: hover) {
+  .segmented__button:hover {
+    color: var(--text-2);
+  }
 }
 
 .segmented__button--active {

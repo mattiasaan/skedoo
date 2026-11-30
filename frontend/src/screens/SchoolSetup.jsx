@@ -10,7 +10,7 @@ import '../styles/auth.css'
 function classTitle(option) {
 	const name = classDisplayName(option.nome)
 	const [number, ...section] = name.split(' ')
-	return section.length ? `${number} Sezione ${section.join(' ')}` : name
+	return section.length ? `${number} sezione ${section.join(' ')}` : name
 }
 
 function classSubtitle(option) {
@@ -56,12 +56,12 @@ function SchoolSetup({ initialClassId, onDone, onCancel }) {
 	}
 
 	return (
-		<AuthLayout subtitle="Accedi al tuo registro elettronico ClasseViva">
+		<AuthLayout title="Scegli la tua classe" subtitle="Serve per mostrarti l'orario giusto">
 			<form className="auth-panel auth-panel--setup" onSubmit={handleSubmit} aria-labelledby="setup-title">
-				<h2 className="auth-panel__title" id="setup-title">Seleziona la tua Scuola</h2>
+				<h2 className="auth-panel__title" id="setup-title">La tua classe</h2>
 
 				<div className="auth-field" ref={wrapperRef}>
-					<span className="auth-label" id={`${listId}-label`}>Classe &amp; Indirizzo di Studio</span>
+					<span className="auth-label" id={`${listId}-label`}>Classe e indirizzo di studio</span>
 					<button
 						aria-controls={listId}
 						aria-expanded={open}
@@ -130,7 +130,7 @@ function SchoolSetup({ initialClassId, onDone, onCancel }) {
 
 				<button className="auth-submit" disabled={!selected} type="submit">
 					<Icon name="check" size={18} />
-					<span>Completa Configurazione ed Entra</span>
+					<span>Conferma ed entra</span>
 				</button>
 				{onCancel && (
 					<button className="auth-secondary" onClick={onCancel} type="button">Annulla</button>

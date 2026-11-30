@@ -25,8 +25,14 @@ function errorMessage(status, payload) {
 	return 'Errore nella comunicazione con il server.'
 }
 
+// Attesa massima della risposta (fino agli header): senza, un server o ClasseViva appesi lasciano
+// il login su "Accesso in corso…" per sempre. I download hanno più margine: il backend aspetta ClasseViva
+// fino a 60 secondi; una volta iniziato, il trasferimento non ha limite (i file grandi richiedono tempo).
+const TIMEOUT_MS = 30_000
+const DOWNLOAD_TIMEOUT_MS = 90_000
+
 // `token`: per parlare con il secondo account (quello non attivo) invece che con quello in uso
-async function send(path, { method = 'GET', body, auth = true, token: explicitToken, params, accept = 'application/json' } = {}) {
+async function send(path, { method = 'GET', body, auth = true, token: explicitToken, params, accept = 'application/json', timeout = TIMEOUT_MS } = {}) {
 	const query = params
 		? '?' + new URLSearchParams(Object.entries(params).filter(([, value]) => value != null && value !== '')).toString()
 		: ''
@@ -35,14 +41,20 @@ async function send(path, { method = 'GET', body, auth = true, token: explicitTo
 	const token = auth ? explicitToken ?? getToken() : null
 	if (token) headers.Authorization = `Bearer ${token}`
 
+	const controller = new AbortController()
+	const timer = setTimeout(() => controller.abort(), timeout)
 	try {
 		return await fetch(`${API_BASE}${path}${query === '?' ? '' : query}`, {
 			method,
 			headers,
 			body: body === undefined ? undefined : JSON.stringify(body),
+			signal: controller.signal,
 		})
 	} catch {
+		if (controller.signal.aborted) throw new ApiError(0, 'timeout', 'Il server non risponde, riprova tra poco.')
 		throw new ApiError(0, 'network_error', 'Impossibile raggiungere il server. Controlla la connessione.')
+	} finally {
+		clearTimeout(timer)
 	}
 }
 
@@ -79,7 +91,7 @@ async function request(path, options = {}) {
  * Restituisce { kind: 'file', blob, filename } oppure { kind: 'json', data } (es. il link di un materiale).
  */
 async function download(path, { onProgress } = {}) {
-	const response = await send(path, { accept: '*/*' })
+	const response = await send(path, { accept: '*/*', timeout: DOWNLOAD_TIMEOUT_MS })
 	if (!response.ok) throw await failure(response, true)
 	const type = (response.headers.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase()
 	if (type === 'application/json') return { kind: 'json', data: await readJson(response) }
