@@ -20,9 +20,9 @@ export function useChanges(classId) {
 	)
 }
 
-/** Agenda tra due date (YYYY-MM-DD) con gli eventi già pronti per le card. */
-export function useAgendaRange(da, a) {
-	const result = useApi(`agenda:${da}:${a}`, () => api.agenda(da, a))
+/** Agenda tra due date (YYYY-MM-DD) con gli eventi già pronti per le card. `options`: vedi useApi. */
+export function useAgendaRange(da, a, options) {
+	const result = useApi(`agenda:${da}:${a}`, () => api.agenda(da, a), options)
 	const items = useMemo(() => flattenAgenda(result.data), [result.data])
 	return { ...result, items }
 }
@@ -30,7 +30,8 @@ export function useAgendaRange(da, a) {
 /** Prossimi `days` giorni (Home 14, Compiti e dettaglio materia 30): stessa richiesta per tutti, vedi UPCOMING_WINDOW_DAYS. */
 export function useUpcomingAgenda(days = 14) {
 	const range = upcomingRange(new Date(), Math.max(days, UPCOMING_WINDOW_DAYS))
-	const result = useAgendaRange(range.da, range.a)
+	// l'intervallo parte da oggi: alla prima apertura del giorno, finché arriva quello nuovo, si mostra quello di ieri
+	const result = useAgendaRange(range.da, range.a, { family: 'agenda-prossimi-giorni' })
 	// a mezzanotte cambia l'intervallo, quindi anche result.items: il filtro si ricalcola con la data nuova
 	const items = useMemo(() => withinDays(result.items, new Date(), days), [result.items, days])
 	return { ...result, items }
@@ -61,7 +62,7 @@ export const useAbsences = () => useApi('absences', api.absences)
 /** Solo gli ultimi RECENT_DAYS giorni (Profilo e Home): arrivano con l'overview, senza una richiesta in più. */
 export function useRecentAbsences() {
 	const range = recentRange(new Date())
-	return useApi(`absences:${range.da}:${range.a}`, () => api.recentAbsences(range.da, range.a))
+	return useApi(`absences:${range.da}:${range.a}`, () => api.recentAbsences(range.da, range.a), { family: 'assenze-recenti' })
 }
 export const useBoard = () => useApi('board', api.board)
 export const useDidactics = () => useApi('didactics', api.didactics)

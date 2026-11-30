@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
 	classLabel,
+	dataAgeLabel,
 	formatDuration,
 	parseDateKey,
 	relativeDay,
@@ -56,5 +57,16 @@ describe('date', () => {
 		expect(parseDateKey('non-una-data')).toBeNull()
 		expect(formatDuration(15)).toBe('15 min')
 		expect(formatDuration(80)).toBe('1 h 20 min')
+	})
+})
+
+describe('età dei dati', () => {
+	const now = new Date(2026, 10, 30, 8, 15)
+
+	it("dice di quando sono i dati mostrati", () => {
+		expect(dataAgeLabel(new Date(2026, 10, 30, 7, 5).getTime(), now)).toBe('delle 07:05')
+		expect(dataAgeLabel(new Date(2026, 10, 29, 14, 32).getTime(), now)).toBe('di ieri alle 14:32')
+		expect(dataAgeLabel(new Date(2026, 10, 27, 14, 32).getTime(), now)).toBe('del 27 nov')
+		expect(dataAgeLabel(new Date(2026, 10, 8, 9, 0).getTime(), now)).toBe("dell'8 nov")
 	})
 })

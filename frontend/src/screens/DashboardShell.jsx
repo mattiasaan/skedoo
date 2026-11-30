@@ -3,6 +3,7 @@ import { BottomNav, Sidebar } from '../components/AppNav.jsx'
 import { DetailHost } from '../components/Details.jsx'
 import { ErrorBoundary } from '../components/ErrorBoundary.jsx'
 import { NotificationsMenu } from '../components/NotificationsMenu.jsx'
+import { SyncStatus } from '../components/SyncStatus.jsx'
 import { boardKey } from '../lib/agenda.js'
 import { AppContext } from '../lib/appContext.js'
 import { usePersistentFlags } from '../lib/data.js'
@@ -11,6 +12,7 @@ import { syncPush } from '../lib/push.js'
 import { parseRoute, subjectPath } from '../lib/routes.js'
 import { readJson, writeJson } from '../lib/session.js'
 import { useToast } from '../lib/toast.js'
+import { openApiCache } from '../lib/useApi.js'
 import Agenda from './Agenda.jsx'
 import Grades from './Grades.jsx'
 import Home from './Home.jsx'
@@ -77,6 +79,8 @@ function useTaskFlags(toast) {
 }
 
 function DashboardShell({ user, classId, onLogout, onChangeClass, otherAccount, onSwitchAccount, onAddAccount }) {
+	// prima del primo render delle schermate: i dati dell'ultima volta, salvati sul dispositivo, si vedono subito
+	useState(() => openApiCache(user?.id))
 	const toast = useToast()
 	const [route, navigate] = useHashRoute()
 	const [detail, setDetail] = useState(null)
@@ -158,7 +162,7 @@ function DashboardShell({ user, classId, onLogout, onChangeClass, otherAccount, 
 								<div>
 									<div className="topbar__title-row">
 										<strong className="topbar__brand">Skedoo</strong>
-										<span className="badge badge--accent">Sincronizzato</span>
+										<SyncStatus idle={<span className="badge badge--accent">Sincronizzato</span>} />
 									</div>
 									<small><span aria-hidden="true" className="live-dot" />{school || 'ClasseViva'}</small>
 								</div>
@@ -166,7 +170,10 @@ function DashboardShell({ user, classId, onLogout, onChangeClass, otherAccount, 
 						) : (
 							<a className="topbar__brand" href="#home" onClick={(event) => { event.preventDefault(); navigate('home') }}>Skedoo</a>
 						)}
-						<NotificationsMenu />
+						<div className="topbar__actions">
+							{!richHeader && <SyncStatus />}
+							<NotificationsMenu />
+						</div>
 					</header>
 
 					<main className="content" id="content">

@@ -10,7 +10,7 @@ import { classLabel, dateKey, formatDateTime, schoolDisplayName, schoolYear, tit
 import { accountTypeLabel, readJson, writeJson } from '../lib/session.js'
 import { readAccent, setAccent } from '../lib/theme.js'
 import { useToast } from '../lib/toast.js'
-import { clearApiCache } from '../lib/useApi.js'
+import { refreshApiCache } from '../lib/useApi.js'
 
 const PREVIEW_MATERIALS = 3
 
@@ -242,8 +242,8 @@ function SettingsSection() {
 	function syncNow() {
 		const date = new Date()
 		const now = `${dateKey(date)}T${date.toTimeString().slice(0, 5)}`
-		// svuotando la cache ogni schermata richiede di nuovo i dati quando viene mostrata
-		clearApiCache()
+		// i dati restano visibili e si richiedono di nuovo: subito quelli di questa schermata, gli altri quando si aprono
+		refreshApiCache()
 		setLastSync(now)
 		writeJson('last-sync', now)
 		toast('Dati in aggiornamento da ClasseViva')

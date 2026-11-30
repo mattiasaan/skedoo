@@ -81,6 +81,16 @@ export function formatDateTime(value, today = new Date()) {
 	return time && time !== '00:00' ? `${day}, ${time}` : day
 }
 
+/** Di quando sono i dati mostrati (`time` in ms): "delle 14:32", "di ieri alle 14:32", "del 28 nov", "dell'8 dic". */
+export function dataAgeLabel(time, now = new Date()) {
+	const date = new Date(time)
+	const clock = date.toTimeString().slice(0, 5)
+	const days = Math.round((parseDateKey(dateKey(now)) - parseDateKey(dateKey(date))) / 86400000)
+	if (days <= 0) return `delle ${clock}`
+	if (days === 1) return `di ieri alle ${clock}`
+	return `${[1, 8, 11].includes(date.getDate()) ? "dell'" : 'del '}${formatShortDate(date)}`
+}
+
 /** Anno scolastico corrente: da settembre si passa al successivo. */
 export function schoolYear(date = new Date()) {
 	const start = date.getMonth() >= 8 ? date.getFullYear() : date.getFullYear() - 1

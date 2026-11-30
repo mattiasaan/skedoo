@@ -1,8 +1,7 @@
 // Notifiche push (Web Push): il service worker public/sw.js le mostra, il backend le invia quando compaiono
 // variazioni nuove per la classe. L'iscrizione è del DISPOSITIVO: una sola, con la classe dell'account in uso.
 import { api } from './api.js'
-
-const SW_URL = 'sw.js' // relativo alla pagina: funziona anche sotto un percorso (GitHub Pages)
+import { SW_URL } from './serviceWorker.js'
 
 export class PushError extends Error {
 	constructor(code, message) {

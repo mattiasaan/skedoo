@@ -74,10 +74,10 @@ export function recentRange(today = new Date(), days = RECENT_DAYS) {
 	return { da: da < first ? first : da, a }
 }
 
-/** Gli elementi dell'agenda da oggi ai prossimi `days` giorni (compresi). */
+/** Gli elementi dell'agenda da oggi ai prossimi `days` giorni (compresi). Anche da una risposta di ieri, già salvata. */
 export function withinDays(items, today, days) {
-	const last = upcomingRange(today, days).a
-	return items.filter((item) => item.date <= last)
+	const { da, a } = upcomingRange(today, days)
+	return items.filter((item) => item.date >= da && item.date <= a)
 }
 
 /** Chiave stabile di una comunicazione della bacheca (per letta/nascosta). */

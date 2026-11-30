@@ -155,6 +155,40 @@
 }
 
 /* ---------- notifiche ---------- */
+.topbar__actions {
+  display: flex;
+  min-width: 0;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+}
+
+/* stato dei dati (components/SyncStatus.jsx) */
+.sync-status {
+  font-family: inherit;
+}
+
+/* compare solo se l'aggiornamento dura: con le risposte veloci non lampeggia */
+.sync-status--syncing {
+  animation: fade-in 200ms ease 700ms both;
+}
+
+.sync-status__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: sync-pulse 1.2s ease-in-out infinite;
+}
+
+button.sync-status {
+  cursor: pointer;
+}
+
+@keyframes sync-pulse {
+  50% { opacity: 0.3; }
+}
+
 .notifications {
   position: relative;
   flex: 0 0 auto;

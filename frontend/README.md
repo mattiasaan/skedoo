@@ -21,7 +21,8 @@ src/
 ├── App.jsx              login -> scelta classe (solo Galilei) -> dashboard; sessione scaduta
 ├── lib/                 logica senza interfaccia (testabile)
 │   ├── api.js           unico client HTTP: token, errori {code,message}, evento 401
-│   ├── useApi.js        cache in memoria condivisa + hook useApi(chiave, fetcher)
+│   ├── useApi.js        cache condivisa + hook useApi(chiave, fetcher) e stato per l'indicatore in alto
+│   ├── deviceCache.js   copia delle risposte sul dispositivo, per utente (si vede subito all'avvio)
 │   ├── data.js          hook dei dati (useGrades, useSchedule, useAgendaRange...) e stati locali
 │   ├── session.js       localStorage: token, utente, secondo account, classe e preferenze per utente
 │   ├── tokenRefresh.js  rinnovo del token (POST /auth/refresh) quando ha più di 12 ore
@@ -35,6 +36,7 @@ src/
 │   ├── subject.js       pagina di una materia: agenda, orario e materiali abbinati per nome
 │   ├── download.js      nome e salvataggio dei file scaricati (useDownload.js: stato dei download)
 │   ├── push.js          notifiche push: iscrizione del dispositivo con la classe
+│   ├── serviceWorker.js registrazione di public/sw.js (solo nella build)
 │   ├── legal.js         documenti legali (#privacy, #cookie, #termini), caricati solo quando servono
 │   ├── markdown.jsx     mini renderer Markdown dei documenti legali (elementi React, mai HTML)
 │   ├── theme.js         colore d'accento (per dispositivo)
@@ -55,7 +57,7 @@ src/
     ├── legal.css        pagine dei documenti legali
     └── dashboard/       un file per area; index.css li importa in ordine (responsive per ultimo)
 public/
-├── sw.js                service worker: solo notifiche push (nessuna cache)
+├── sw.js                service worker: copia dei file dell'app (mai i dati dell'API) e notifiche push
 ├── manifest.webmanifest PWA installabile (icone in icons/)
 └── favicon.svg, robots.txt
 ```
@@ -64,8 +66,17 @@ public/
 
 - **Dati.** Ogni schermata chiede i dati con un hook di `lib/data.js`. Le risposte sono in cache per 5 minuti
   e condivise: due schermate che usano `useGrades()` fanno una sola richiesta (il backend permette 20 chiamate
-  a ClasseViva al minuto). `reload()` forza l'aggiornamento e restituisce `true` se è riuscito;
-  `clearApiCache()` svuota tutto (logout, "Sincronizza").
+  a ClasseViva al minuto). `reload()` forza l'aggiornamento e restituisce `true` se è riuscito.
+- **Avvio veloce.** Ogni risposta finisce anche in una copia sul dispositivo (`deviceCache.js`, `skedoo:dati:<utente>`,
+  al massimo 7 giorni e 40 risposte). Riaprendo l'app la dashboard parte subito con l'utente salvato (`/auth/me` controlla
+  il token intanto) e le schermate mostrano i dati dell'ultima volta mentre arrivano quelli nuovi. Le chiavi con la
+  data di oggi (agenda dei prossimi giorni, assenze recenti) usano `family`: finché manca la risposta di oggi si vede
+  quella di ieri. In alto `SyncStatus` dice "Aggiornamento…" o, se il server non risponde, di quando sono i dati
+  (toccandolo si riprova). "Sincronizza" usa `refreshApiCache()` (i dati restano visibili); logout e sessione scaduta
+  cancellano la copia (`forgetApiCache`). Se cambia la forma delle risposte dell'API, alza `VERSION` in `deviceCache.js`.
+- **File dell'app.** Nella build il service worker tiene in copia `index.html` e `assets/` (elenco scritto dal plugin
+  `skedoo-sw` in `vite.config.js`): `index.html` dalla rete, dalla copia solo se la rete non risponde entro 3 secondi;
+  i file con l'hash nel nome sempre dalla copia. Le risposte dell'API non passano mai dalla copia.
 - **Errori.** `api.js` trasforma ogni risposta di errore in `ApiError` con `status`, `code` e un messaggio in italiano.
   Un 401 di sessione scaduta emette `skedoo:unauthorized` e `App` torna al login.
 - **Sessione.** Il token dura 7 giorni ma `App` lo rinnova all'avvio, ogni ora e quando la PWA torna in primo piano
