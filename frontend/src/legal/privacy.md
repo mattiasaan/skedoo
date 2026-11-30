@@ -1,6 +1,6 @@
 # Informativa sulla privacy
 
-*Ultimo aggiornamento: 29 novembre 2026*
+*Ultimo aggiornamento: 30 novembre 2026*
 
 Questa informativa spiega quali dati personali tratta Skedoo, perché, per quanto tempo e quali diritti hai. È resa ai sensi degli articoli 13 e 14 del Regolamento (UE) 2016/679 ("GDPR") e del D.Lgs. 196/2003 ("Codice privacy").
 
@@ -44,7 +44,11 @@ Quando apri una schermata, Skedoo legge da ClasseViva i dati che servono a mostr
 
 ### 2.3 Dati salvati sul tuo dispositivo
 
-Nel browser (localStorage, non cookie) Skedoo salva: il token di accesso, nome, cognome e scuola, la classe scelta e alcune preferenze (avvisi e notifiche push attivi, comunicazioni già lette, ultima sincronizzazione, colore dell'app); se aggiungi un secondo account (studente e genitore), anche il suo token e il suo profilo. I dettagli sono nella [Cookie policy](#cookie). Questi dati restano sul tuo dispositivo e non vengono inviati a nessuno, a parte il token che accompagna ogni richiesta al server.
+Nel browser (localStorage, non cookie) Skedoo salva: il token di accesso, nome, cognome e scuola, la classe scelta e alcune preferenze (notifiche push attive, comunicazioni già lette, ultima sincronizzazione, colore dell'app); se aggiungi un secondo account (studente e genitore), anche il suo token e il suo profilo.
+
+Per aprirsi subito, l'app salva anche una **copia degli ultimi dati del registro che hai visto** (voti, agenda, assenze, comunicazioni, lezioni, orario e variazioni): all'avvio te li mostra mentre arrivano quelli aggiornati. La copia è separata per ogni account, contiene solo risposte degli ultimi 7 giorni e si **cancella quando esci dall'account o quando la sessione scade**. Come nella risposta del server, il motivo delle giustificazioni non c'è.
+
+I dettagli sono nella [Cookie policy](#cookie). Questi dati restano sul tuo dispositivo e non vengono inviati a nessuno, a parte il token che accompagna ogni richiesta al server.
 
 ### 2.4 Dati tecnici e di sicurezza
 
@@ -99,6 +103,7 @@ Skedoo **non** prende decisioni automatizzate che producano effetti giuridici su
 | Dati del registro (voti, agenda, assenze...) | In memoria al massimo 30 minuti (l'elenco dei voti dell'anno al massimo 6 ore, l'elenco delle materie con i docenti al massimo 12 ore) e non oltre l'uscita da tutti i dispositivi, poi scartati; il motivo delle giustificazioni non viene conservato |
 | Token di accesso | Rinnovato mentre usi l'app: scade dopo 7 giorni di inattività e comunque dopo 90 giorni dall'accesso; cancellato dal dispositivo al logout |
 | Dati sul tuo dispositivo | Finché esci o cancelli i dati del sito dal browser (classe e preferenze restano anche dopo il logout, finché non li cancelli) |
+| Copia dei dati del registro sul tuo dispositivo | Al massimo 7 giorni per ogni risposta; cancellata quando esci dall'account o la sessione scade |
 | Contatori anti-abuso | In memoria, da 1 a 60 minuti |
 | Log tecnici del server | Cancellati automaticamente dopo 30 giorni |
 | Iscrizione alle notifiche push | Finché non le disattivi, esci (logout) o il servizio di notifiche la segnala come scaduta |

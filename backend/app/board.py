@@ -5,9 +5,9 @@ from pydantic import BaseModel, Field
 
 from .classeviva import ActiveSession
 from .downloads import stream_file
-from .security import current_session, upstream_limit
+from .security import current_session
 
-router = APIRouter(prefix="/bacheca", tags=["Bacheca"], dependencies=[Depends(upstream_limit)])
+router = APIRouter(prefix="/bacheca", tags=["Bacheca"], dependencies=[Depends(current_session)])
 
 
 class AttachmentOut(BaseModel):

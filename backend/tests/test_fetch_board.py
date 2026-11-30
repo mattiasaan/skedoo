@@ -238,3 +238,17 @@ def test_worker_window_must_be_a_time(monkeypatch):
   monkeypatch.setenv("BACHECA_FETCH_START", "6.30")
   with pytest.raises(ValueError):
     _clock("BACHECA_FETCH_START", "06:30")
+
+
+def test_periodic_cycle_writes_its_status_for_the_debug_endpoint(monkeypatch, settings):
+  from scripts.bacheca_fetch import run_periodic
+
+  async def failing(args):
+    run_periodic.fetch_bacheca.last_error = "Errore nel recupero della bacheca: rete assente"
+    return 1
+
+  monkeypatch.setattr(run_periodic.fetch_bacheca, "main", failing)
+  asyncio.run(run_periodic.cycle(["--output", "x.json"], with_ocr=True))
+  status = json.loads((settings.data_dir / "dati-bacheca" / "worker.json").read_text(encoding="utf-8"))
+  assert status["bacheca"] == "errore (codice 1): Errore nel recupero della bacheca: rete assente"
+  assert status["ocr"] == "non eseguito" and status["giro_finito_il"] >= status["giro_iniziato_il"]

@@ -1,8 +1,10 @@
 # Estrattore orari bacheca con Gemini (V5)
 
-Stesso compito e **stesso JSON** della [V4](../../../history/OCR/V4-AI/README.md) (schema_versione 2), ma i ritagli li legge
-l'API Gemini di Google AI Studio (piano gratuito) invece di Qwen3-VL su Ollama. Sul Raspberry non gira più
-nessun modello: la CPU fa solo la segmentazione con OpenCV (pochi secondi), niente surriscaldamento.
+Servizio OCR in uso nel progetto: legge i cartelloni delle variazioni pubblicati nella bacheca ClasseViva e produce
+un JSON (schema_versione 2) in cui ogni voce ha un'affidabilità `alta`/`media`/`bassa`. Il formato è lo stesso della
+[V4](../../../history/OCR/V4-AI/README.md), ma i ritagli li legge l'API Gemini di Google AI Studio (piano gratuito)
+invece di Qwen3-VL su Ollama: sul Raspberry non gira nessun modello, la CPU fa solo la segmentazione con OpenCV
+(pochi secondi).
 
 ## Come funziona
 1. **Segmentazione della V4** (`orario/segment.py`): riquadri e righe del pannello CAMBIO AULA,
@@ -27,11 +29,11 @@ I riquadri informativi (FSL, viaggi, docenti assenti) con `"leggi_note_libere": 
 non vengono letti e quindi **non vengono inviati a Google**. Vengono inviati solo titolo, riquadri
 ENTRA/ESCE/NO LEZ. e righe dei cambi aula.
 
-## Chiave API
-1. Vai su <https://aistudio.google.com/apikey> e crea una chiave (piano gratuito, senza carta).
-2. Impostala in `GEMINI_API_KEY` (nel deploy: `deploy/.env`).
+## Chiave API e quote
+La chiave si crea su <https://aistudio.google.com/apikey> (piano gratuito, senza carta) e va in `GEMINI_API_KEY`
+(nel deploy: `deploy/.env`).
 
-Il piano gratuito ha limiti bassi e variabili per modello (richieste al minuto e al giorno: controllali nella
+Il piano gratuito ha limiti bassi e variabili per modello (richieste al minuto e al giorno, visibili nella
 pagina *Rate limit* di AI Studio). Per questo:
 - un cartellone = **una** richiesta (fino a `max_unita_per_richiesta` ritagli);
 - i limiti al minuto (429) e i 503 di Google ("model is overloaded", frequenti sul piano gratuito) vengono ritentati (5s, 10s, 20s); se il modello resta non disponibile si passa al successivo;
@@ -73,22 +75,22 @@ Variabili: `OCR_TOKEN`, `GEMINI_API_KEY`, `GEMINI_MODELS` (es. `gemini-flash-lat
 
 ## Configurazione (`config.json`)
 - `anno`: anno delle immagini (`null` = più vicino a oggi).
-- `orari_noti`: griglia degli orari; **fuori griglia = `bassa`**. Aggiornala se la scuola cambia orario
+- `orari_noti`: griglia degli orari; **fuori griglia = `bassa`**. Va aggiornata se la scuola cambia orario
   (insieme a `backend/app/changes.py`).
 - `classi_file`, `aule_file`, `aule_nominali`: elenchi ammessi; fuori elenco = `media`.
-  - `elenchi/classi.json`: elenco ufficiale delle classi: se è di un altro anno scolastico molte classi vere
-    risultano `media`, aggiornalo.
-  - `elenchi/aule.json`: elenco delle aule; aggiungi a mano quelle nuove che risultano `media` (`aula_fuori_elenco`).
+  - `elenchi/classi.json`: elenco ufficiale delle classi; se è di un altro anno scolastico molte classi vere
+    risultano `media`.
+  - `elenchi/aule.json`: elenco delle aule; le aule nuove che risultano `media` (`aula_fuori_elenco`) si aggiungono a mano.
 - `leggi_note_libere`: `false` = i riquadri informativi non vengono letti né inviati a Google.
 - `gemini.models`: modelli in ordine di preferenza. Gli alias `*-latest` seguono l'ultima versione di Google;
-  per non avere sorprese puoi fissare una versione precisa (l'elenco è nella documentazione di Gemini).
+  una versione precisa (elenco nella documentazione di Gemini) evita cambi di comportamento inattesi.
 - `gemini.scale`: ingrandimento dei ritagli prima dell'invio (2).
 - `gemini.max_unita_per_richiesta` (40), `max_tentativi` (4), `max_attesa_s` (90), `timeout_s` (90).
 - `gemini.generation_config`: campi aggiunti a `generationConfig`, ad esempio
   `{"temperature": 0}` o `{"thinkingConfig": {"thinkingBudget": 0}}` (dipendono dal modello: un campo non
   supportato fa rifiutare la richiesta con 400).
 
-## Testare
+## Test
 ```
 python -m unittest discover -s tests -v     # nessuna rete e nessuna chiave necessaria
 python main.py test_images                  # lettura vera (serve GEMINI_API_KEY)

@@ -4,7 +4,9 @@ Flusso:
   1. fetch_bacheca.py salva le comunicazioni "Comunicazioni per <giorno>" e i loro allegati
      (immagini del cartellone) in board_matches.json;
   2. questo script passa ogni immagine all'OCR (helper/OCR/V5-Gemini, API Gemini);
-  3. tiene solo le voci abbastanza affidabili e scrive data/dati-bacheca/data.json.
+  3. tiene solo le voci abbastanza affidabili e scrive data/dati-bacheca/data.json;
+  4. accanto scrive ocr-report.json: ogni immagine con la lettura completa, se Skedoo mostra ogni voce o perché no,
+     e gli errori. Lo restituisce GET /debug/ocr (app/debug.py), per il debug.
 
 L'OCR gira in due modi:
   - servizio HTTP (container `ocr`, anche su un altro Raspberry): con OCR_URL impostato ogni immagine
@@ -228,23 +230,29 @@ def plausible_date(data_iso: str, published_at: str | None) -> bool:
   return published - timedelta(days=3) <= day <= published + timedelta(days=10)
 
 
-def day_from_result(result: Mapping[str, Any], min_level: str, published_at: str | None = None) -> dict | None:
-  """Voci affidabili di un'immagine. None se la data del cartellone non è sicura.
+def date_problem(result: Mapping[str, Any], min_level: str, published_at: str | None = None) -> str | None:
+  """Perché la data del cartellone non è sicura (None = la data vale).
 
   La data vale se il titolo è abbastanza affidabile oppure se è coerente con la data di pubblicazione
   (l'OCR abbassa l'affidabilità del titolo, per esempio, quando non riesce a stabilire l'anno)."""
-  minimum = LEVELS[min_level]
-  source = result.get("_source")
   data_iso = result.get("data_iso")
   if not data_iso:
-    log.warning("%s: data del cartellone non letta, immagine ignorata", source)
-    return None
-  title_ok = LEVELS.get(str(result.get("titolo_affidabilita")), -1) >= minimum
+    return "data del cartellone non letta"
+  title_ok = LEVELS.get(str(result.get("titolo_affidabilita")), -1) >= LEVELS[min_level]
   if not title_ok and not plausible_date(data_iso, published_at):
-    log.warning("%s: data %s incerta (titolo %s) e lontana dalla pubblicazione, immagine ignorata",
-                source, data_iso, result.get("titolo_affidabilita"))
+    return f"data {data_iso} incerta (titolo {result.get('titolo_affidabilita')}) e lontana dalla pubblicazione"
+  return None
+
+
+def day_from_result(result: Mapping[str, Any], min_level: str, published_at: str | None = None) -> dict | None:
+  """Voci affidabili di un'immagine. None se la data del cartellone non è sicura (`date_problem`)."""
+  minimum = LEVELS[min_level]
+  source = result.get("_source")
+  problem = date_problem(result, min_level, published_at)
+  if problem:
+    log.warning("%s: %s, immagine ignorata", source, problem)
     return None
-  day: dict[str, Any] = {"data_iso": data_iso}
+  day: dict[str, Any] = {"data_iso": result["data_iso"]}
   discarded = 0
   for section in SECTIONS:
     items = [item for item in result.get(section) or [] if isinstance(item, Mapping)]
@@ -265,9 +273,8 @@ def _merge_days(days: Iterable[dict]) -> dict:
   return merged
 
 
-def build_days(publications: Iterable[tuple[str, list[dict]]], today: date | None = None) -> list[dict]:
-  """Un giorno per data. Se più comunicazioni riguardano la stessa data vale la più recente
-  ("Aggiornamento comunicazione..." sostituisce la precedente); le immagini della stessa comunicazione si uniscono."""
+def latest_by_date(publications: Iterable[tuple[str, list[dict]]]) -> dict[str, tuple[str, list[dict]]]:
+  """Per ogni data la comunicazione più recente che la riguarda: (pubblicazione, giorni letti dalle sue immagini)."""
   latest: dict[str, tuple[str, list[dict]]] = {}
   for published_at, days in publications:
     by_date: dict[str, list[dict]] = {}
@@ -276,7 +283,13 @@ def build_days(publications: Iterable[tuple[str, list[dict]]], today: date | Non
     for data_iso, same_date in by_date.items():
       if data_iso not in latest or published_at >= latest[data_iso][0]:
         latest[data_iso] = (published_at, same_date)
-  result = [_merge_days(days) for _, days in latest.values()]
+  return latest
+
+
+def build_days(publications: Iterable[tuple[str, list[dict]]], today: date | None = None) -> list[dict]:
+  """Un giorno per data. Se più comunicazioni riguardano la stessa data vale la più recente
+  ("Aggiornamento comunicazione..." sostituisce la precedente); le immagini della stessa comunicazione si uniscono."""
+  result = [_merge_days(days) for _, days in latest_by_date(publications).values()]
   if today is not None:
     result = [day for day in result if day["data_iso"] >= today.isoformat()]
   return sorted(result, key=lambda day: day["data_iso"])
@@ -305,26 +318,98 @@ def images_of(match: Mapping[str, Any]) -> list[Path]:
   return images
 
 
-def collect(matches: Sequence[Mapping[str, Any]], runner: OcrRunner, cache_dir: Path, min_level: str) -> tuple[list, int]:
-  """(comunicazioni con i giorni letti, numero di immagini fallite)."""
+def describe(result: Mapping[str, Any], min_level: str, published_at: str | None) -> dict:
+  """Un'immagine letta, per il rapporto: la lettura completa e, per ogni voce, se supera la soglia di affidabilità."""
+  minimum = LEVELS[min_level]
+  problem = date_problem(result, min_level, published_at)
+  return {
+    "stato": "ignorata" if problem else "letta",
+    **({"motivo": problem} if problem else {}),
+    "data_iso": result.get("data_iso"),
+    "voci": {section: [{**item, "sopra_la_soglia": _reliable(item, minimum)}
+                       for item in result.get(section) or [] if isinstance(item, Mapping)] for section in SECTIONS},
+    "lettura": {key: value for key, value in result.items() if key not in SECTIONS},
+  }
+
+
+def collect(matches: Sequence[Mapping[str, Any]], runner: OcrRunner, cache_dir: Path, min_level: str,
+            report: list | None = None) -> tuple[list, int]:
+  """(comunicazioni con i giorni letti, numero di immagini fallite). In `report`, se c'è, una voce per comunicazione
+  con le sue immagini (vedi `describe`); `_day` collega ogni immagine al giorno letto, per `mark_shown`."""
   publications = []
   failures = 0
   for match in matches:
     days = []
     published_at = str(match.get("pubDT") or "")
+    images = []
     for image in images_of(match):
+      entry: dict[str, Any] = {"file": image.name}
+      images.append(entry)
       try:
         result = read_image(image, runner, cache_dir)
       except (OcrError, OSError, json.JSONDecodeError) as exc:
         failures += 1
         log.error("%s", exc)
+        entry.update(stato="errore", errore=str(exc))
         continue
       day = day_from_result(result, min_level, published_at)
+      entry.update(describe(result, min_level, published_at), _day=day)
       if day:
         days.append(day)
     if days:
       publications.append((published_at, days))
+    if report is not None:
+      report.append({"titolo": match.get("cntTitle") or match.get("title"), "pubblicata_il": published_at or None,
+                     "immagini": images})
   return publications, failures
+
+
+def mark_shown(report: list, publications: list, today: date | None) -> None:
+  """Nel rapporto: quali immagini e quali voci finiscono davvero nel file delle variazioni, e perché le altre no."""
+  winners = latest_by_date(publications)
+  for communication in report:
+    for entry in communication["immagini"]:
+      day = entry.pop("_day", None)
+      shown = False
+      if day is not None:
+        newest = winners.get(day["data_iso"], ("", []))[1]
+        if not any(candidate is day for candidate in newest):
+          entry["nota"] = "sostituita da una comunicazione più recente per lo stesso giorno"
+        elif today is not None and day["data_iso"] < today.isoformat():
+          entry["nota"] = "giorno già passato"
+        else:
+          shown = True
+      entry["mostrata"] = shown
+      for items in entry.get("voci", {}).values():
+        for item in items:
+          item["mostrata"] = shown and item["sopra_la_soglia"]
+
+
+def summary(report: list) -> dict:
+  entries = [entry for communication in report for entry in communication["immagini"]]
+  items = [item for entry in entries for section in entry.get("voci", {}).values() for item in section]
+  return {
+    "comunicazioni": len(report), "immagini": len(entries),
+    "immagini_con_errore": sum(entry.get("stato") == "errore" for entry in entries),
+    "immagini_ignorate": sum(entry.get("stato") == "ignorata" for entry in entries),
+    "voci_lette": len(items), "voci_mostrate": sum(bool(item.get("mostrata")) for item in items),
+    "voci_sotto_la_soglia": sum(not item.get("sopra_la_soglia") for item in items),
+  }
+
+
+def write_report(output: Path, min_level: str, outcome: str, report: list | None = None) -> None:
+  """ocr-report.json accanto al file delle variazioni. Se non si riesce a scriverlo, solo un avviso nel log."""
+  report = report or []
+  try:
+    write_json_atomic(output.parent / "ocr-report.json", {
+      "generato_il": datetime.now(UTC).isoformat(timespec="seconds"),
+      "affidabilita_minima": min_level,
+      "esito": outcome,
+      "riepilogo": summary(report),
+      "comunicazioni": report,
+    })
+  except OSError as exc:
+    log.warning("Rapporto dell'OCR non scritto: %s", exc)
 
 
 def run(args: argparse.Namespace, runner: OcrRunner | None = None, today: date | None = None) -> int:
@@ -333,20 +418,26 @@ def run(args: argparse.Namespace, runner: OcrRunner | None = None, today: date |
     matches = load_matches(args.matches)
   except (OSError, ValueError, json.JSONDecodeError) as exc:
     log.error("Comunicazioni non leggibili: %s", exc)
+    write_report(output, args.min_affidabilita, f"comunicazioni non leggibili: {exc}")
     return 2
   try:
     runner = runner or make_runner(args)
   except OcrError as exc:
     log.error("%s", exc)
+    write_report(output, args.min_affidabilita, f"OCR non configurato: {exc}")
     return 2
 
-  publications, failures = collect(matches, runner, args.cache_dir, args.min_affidabilita)
+  report: list = []
+  publications, failures = collect(matches, runner, args.cache_dir, args.min_affidabilita, report)
   # le letture vecchie (anche le note con i cognomi dei docenti) non restano sul disco: vedi fetch_bacheca.py
   prune_files(args.cache_dir, FILE_RETENTION_DAYS)
-  days = build_days(publications, None if args.keep_past else today or date.today())
+  cutoff = None if args.keep_past else today or date.today()
+  days = build_days(publications, cutoff)
+  mark_shown(report, publications, cutoff)
   if not days and failures:
     # nessuna lettura riuscita: meglio lasciare il file precedente che svuotarlo
     log.error("Nessuna immagine letta (%s errori): %s lasciato invariato", failures, output)
+    write_report(output, args.min_affidabilita, f"nessuna immagine letta ({failures} errori): restano le variazioni di prima", report)
     return 1
   write_json_atomic(output, {
     "aggiornato_il": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -354,6 +445,7 @@ def run(args: argparse.Namespace, runner: OcrRunner | None = None, today: date |
     "giorni": days,
   })
   log.info("Variazioni salvate in %s: %s giorni (%s immagini non lette)", output, len(days), failures)
+  write_report(output, args.min_affidabilita, f"{len(days)} giorni salvati, {failures} immagini non lette", report)
   return 1 if failures else 0
 
 

@@ -181,3 +181,51 @@ def test_missing_token_with_ocr_url_stops_the_run(board):
   args = oc.parse_args(["--matches", str(matches), "--cache-dir", str(tmp_path / "cache"),
                         "--output", str(tmp_path / "data.json")], {"OCR_URL": "http://ocr:8090"})
   assert oc.run(args, today=date(2026, 11, 17)) == 2
+
+
+def test_run_writes_a_report_with_what_is_shown_and_why_not(board):
+  tmp_path, matches = board
+  oc.run(make_args(tmp_path, matches), lambda image: ocr_result(image.name, cambi_aula=[ROOM_OK, ROOM_DOUBT]),
+         today=date(2026, 11, 17))
+  report = json.loads((tmp_path / "out" / "ocr-report.json").read_text(encoding="utf-8"))
+  assert report["affidabilita_minima"] == "alta" and report["esito"] == "1 giorni salvati, 0 immagini non lette"
+  assert report["riepilogo"] == {"comunicazioni": 1, "immagini": 1, "immagini_con_errore": 0, "immagini_ignorate": 0,
+                                 "voci_lette": 2, "voci_mostrate": 1, "voci_sotto_la_soglia": 1}
+  image = report["comunicazioni"][0]["immagini"][0]
+  assert image["file"] == "cartellone.png" and image["stato"] == "letta" and image["mostrata"] is True
+  shown, doubtful = image["voci"]["cambi_aula"]
+  assert shown["mostrata"] and not doubtful["mostrata"] and not doubtful["sopra_la_soglia"]
+  assert doubtful["motivi"] == ["aula_fuori_elenco"]  # la lettura completa, per capire perché è "media"
+  assert image["lettura"]["data_iso"] == "2026-11-17" and "cambi_aula" not in image["lettura"]
+
+
+def test_report_lists_errors_and_superseded_or_past_images(board):
+  tmp_path, matches = board
+
+  def broken(image):
+    raise oc.OcrError("Servizio OCR non raggiungibile")
+
+  assert oc.run(make_args(tmp_path, matches), broken, today=date(2026, 11, 17)) == 1
+  report = json.loads((tmp_path / "out" / "ocr-report.json").read_text(encoding="utf-8"))
+  assert report["esito"].startswith("nessuna immagine letta")
+  assert report["comunicazioni"][0]["immagini"][0] == {"file": "cartellone.png", "stato": "errore",
+                                                        "errore": "Servizio OCR non raggiungibile", "mostrata": False}
+
+  first, update, past = ({"pubDT": published} for published in ("2026-11-16T12:00:00", "2026-11-16T15:00:00", "2026-11-09T12:00:00"))
+  report = []
+  for index, match in enumerate((first, update, past)):
+    image = tmp_path / f"{index}.png"
+    image.write_bytes(str(index).encode())  # contenuti diversi: la cache dell'OCR va per contenuto
+    match["downloaded_attachments"] = [str(image)]
+  publications, _ = oc.collect([first, update, past], lambda image: ocr_result(image.name, data_iso=None),
+                               tmp_path / "cache2", "alta", report)
+  assert [entry["immagini"][0]["motivo"] for entry in report] == ["data del cartellone non letta"] * 3
+
+  report = []
+  dates = iter(["2026-11-17", "2026-11-17", "2026-11-10"])
+  publications, _ = oc.collect([first, update, past], lambda image: ocr_result(image.name, data_iso=next(dates), uscite=[EXIT_OK]),
+                               tmp_path / "cache3", "alta", report)
+  oc.mark_shown(report, publications, date(2026, 11, 17))
+  notes = [(entry["immagini"][0]["mostrata"], entry["immagini"][0].get("nota")) for entry in report]
+  assert notes == [(False, "sostituita da una comunicazione più recente per lo stesso giorno"), (True, None),
+                   (False, "giorno già passato")]

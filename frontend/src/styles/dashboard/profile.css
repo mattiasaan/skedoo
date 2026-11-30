@@ -385,6 +385,30 @@
   opacity: 0.45;
 }
 
+/* operazione in corso (notifiche push): l'interruttore resta pieno, con una rotella al posto del pallino fermo */
+.switch__input:disabled + .switch--busy {
+  opacity: 1;
+}
+
+.switch--busy span::after {
+  position: absolute;
+  inset: 5px;
+  border: 2px solid var(--accent);
+  border-right-color: transparent;
+  border-radius: 50%;
+  content: "";
+  animation: switch-spin 700ms linear infinite;
+}
+
+.switch__input:not(:checked) + .switch--busy span::after {
+  border-color: #6b7580;
+  border-right-color: transparent;
+}
+
+@keyframes switch-spin {
+  to { transform: rotate(360deg); }
+}
+
 .settings-row--disabled {
   cursor: default;
 }

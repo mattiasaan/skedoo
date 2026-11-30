@@ -208,10 +208,11 @@ Returns the list of subjects and their assigned teachers.
 ### Grades
 
 ```
-GET /rest/w1/students/{studentId}/grades26 // maybe 27 next year
+GET /rest/w1/students/{studentId}/grades26
 ```
 
-Returns all grades for the current school year.
+Returns all grades for the current school year. The numeric suffix appears to follow the school year (`grades26` for
+2026/27); whether it changes to `grades27` next year has not been verified yet.
 
 **Response:**
 
@@ -249,7 +250,7 @@ Returns all grades for the current school year.
 **Notes:**
 - `evtPosition` format: `S{periodPos}_{componentPos}_{index}`
 - `color`: `"green"` (≥6), `"yellow"` (~5-6), `"red"` (<5) - approximately
-- `periodPos`: 1 = first semester, 3 = second semester (observed values) (if you you use semester)
+- `periodPos`: 1 = first semester, 3 = second semester (values observed at a school that splits the year into semesters)
 - `decimalValue` is the raw numeric grade; `displayValue` is the formatted string (e.g. `"8-"` = 7.75)
 
 ---
@@ -469,7 +470,7 @@ GET /rest/w1/students/{studentId}/noticeboard/readmulti/{evtCode}/{pubId}/101
 **Path params taken from the list response:**
 - `evtCode`: e.g. `CF`
 - `pubId`: e.g. `34992568`
-- `101`: don't know what is this for
+- `101`: fixed value, meaning unknown
 
 **Response:**
 

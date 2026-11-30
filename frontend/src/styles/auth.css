@@ -204,6 +204,25 @@
   color: var(--danger);
 }
 
+.auth-notice--warning {
+  border-color: var(--amber-line);
+  background: var(--amber-soft);
+}
+
+.auth-notice--warning svg {
+  flex: 0 0 auto;
+  margin-top: 3px;
+  color: var(--amber);
+}
+
+.auth-notice--warning p {
+  margin: 0;
+}
+
+.auth-notice--warning strong {
+  color: var(--text);
+}
+
 .auth-submit {
   display: flex;
   width: 100%;

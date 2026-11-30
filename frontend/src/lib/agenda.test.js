@@ -34,6 +34,11 @@ describe('agenda', () => {
 		expect(withinDays(items, today, 30)).toHaveLength(4)
 	})
 
+	it("prossimi giorni dalla risposta di ieri (salvata sul dispositivo): niente eventi già passati", () => {
+		const items = ['2026-11-16', '2026-11-17', '2026-11-30'].map((date) => ({ date }))
+		expect(withinDays(items, new Date(2026, 10, 17), 14).map((item) => item.date)).toEqual(['2026-11-17', '2026-11-30'])
+	})
+
 	it('assenze degli ultimi 30 giorni: la parte passata della finestra dell\'overview, dentro l\'anno scolastico', () => {
 		// stessa finestra del backend (app/overview.py window): dal 18 ottobre per il 17 novembre
 		expect(recentRange(new Date(2026, 10, 17, 9))).toEqual({ da: '2026-10-18', a: '2026-11-17' })

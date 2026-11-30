@@ -5,9 +5,11 @@ import './styles/base.css'
 import App from './App.jsx'
 import { ToastProvider } from './components/Toasts.jsx'
 import './styles/feedback.css'
+import { registerServiceWorker } from './lib/serviceWorker.js'
 import { applyAccent, readAccent } from './lib/theme.js'
 
 applyAccent(readAccent())
+registerServiceWorker()
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

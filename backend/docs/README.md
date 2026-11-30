@@ -165,7 +165,7 @@ fornisce il contenuto come file).
 - Download: il file passa a pezzi da 64 KB senza stare in memoria, al massimo `MAX_DOWNLOAD_MB` (250) e
   `MAX_PARALLEL_DOWNLOADS` (2) per utente; i redirect si seguono solo in https verso `*.spaggiari.eu`.
 - `ENVIRONMENT=production` rifiuta di partire senza `JWT_SECRET` (≥32 caratteri), `SCHEDULE_SOURCE=db` + `DATABASE_URL`, `CORS_ORIGINS` e `ALLOWED_HOSTS` espliciti.
-- Dietro a un reverse proxy imposta `TRUST_PROXY_HEADERS=true`, altrimenti il rate limit per IP vede solo l'IP del proxy.
+- Dietro a un reverse proxy serve `TRUST_PROXY_HEADERS=true`, altrimenti il rate limit per IP vede solo l'IP del proxy.
 - Il file `.env` non va mai committato.
 - `.env.example` contiene solo nomi e valori di esempio, mai credenziali reali.
 
@@ -174,7 +174,7 @@ fornisce il contenuto come file).
 `SCHEDULE_SOURCE=json` (default, comodo in sviluppo) oppure `db` (produzione).
 
 ```bash
-# PostgreSQL di sviluppo, raggiungibile solo dal tuo computer
+# PostgreSQL di sviluppo, raggiungibile solo da localhost
 docker run -d --name skedoo-db -e POSTGRES_USER=skedoo -e POSTGRES_PASSWORD=skedoo -e POSTGRES_DB=skedoo \
   -p 127.0.0.1:5432:5432 -v skedoo-db:/var/lib/postgresql/data postgres:16-alpine
 # .env: DATABASE_URL=postgresql://skedoo:skedoo@localhost:5432/skedoo  e  SCHEDULE_SOURCE=db
@@ -200,7 +200,7 @@ python -m pytest -q tests
 TEST_DATABASE_URL=postgresql://… python -m pytest -q tests/test_db.py   # su PostgreSQL vero (database vuoto di prova)
 ```
 
-### Aggiornamento periodico della bacheca
+## Aggiornamento periodico della bacheca
 
 Il runner usa `CLASSVIVA_USERNAME` e `CLASSVIVA_PASSWORD` da `.env` o
 dall'ambiente del processo. Esegue subito un fetch e poi ogni 15 minuti, solo tra le 06:30 e le 21:00, tenendo la
@@ -222,7 +222,7 @@ Variabili opzionali:
 
 Gli errori di un ciclo vengono registrati e non interrompono i cicli successivi.
 
-### Dai cartelloni alle variazioni (OCR)
+## Dai cartelloni alle variazioni (OCR)
 
 Dopo ogni fetch riuscito `run_periodic` esegue `ocr_changes`, che si può lanciare anche da solo:
 

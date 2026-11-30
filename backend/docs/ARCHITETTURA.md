@@ -114,7 +114,8 @@ backend/
     config.py        Settings (pydantic-settings) e controlli per la produzione
     errors.py        AppError e formato errori {"code", "message"}
     validation.py    controlli comuni (intervalli di date)
-    security.py      JWT, rate limiter, dipendenze current_session / upstream_limit
+    security.py      JWT, rate limiter, dipendenza current_session
+    debug.py         GET /debug/ocr: rapporto dell'OCR con un token che cambia ogni 7 giorni
     classeviva.py    sessioni ClasseViva: login, password cifrata, lock, cache, ri-login, pulizia, pseudonimi
     school.py        orari, variazioni e push solo per gli utenti dell'ITT Galilei
     db.py            modelli SQLAlchemy e engine
@@ -197,9 +198,9 @@ endpoint nuovo è protetto per costruzione.
 - `current_session` ([security.py](../app/security.py)): legge il Bearer, verifica il JWT, trova la sessione in memoria,
   applica il limite per utente (60/min) e restituisce un `ActiveSession`. È su **tutti** i router tranne il login.
   `test_only_login_and_health_are_open` scorre tutte le route e fallisce se ce n'è una aperta in più.
-- `upstream_limit`: limite in più (20/min per utente) per i router che chiamano ClasseViva (voti, agenda, assenze,
-  lezioni, bacheca, didattica). Dipende da `current_session`; FastAPI la risolve una sola volta per richiesta, quindi il
-  limite per utente non viene contato due volte.
+- limite sulle chiamate a ClasseViva (`RATE_LIMIT_UPSTREAM`, 20/min per utente): lo conta `CvSession._fetch`, quindi
+  solo le chiamate che partono davvero (le risposte dalla cache sono gratis). Superato, si usa la copia vecchia ancora
+  conservata (`STALE_OK`); senza copia, 429.
 - `require_push`: sul router `/push`, risponde 503 `push_disabled` se le notifiche non sono configurate.
 
 ### Errori
@@ -340,7 +341,9 @@ async CvSession.call(method, *args)
 ```
 
 - **un lock per sessione**: la `requests.Session` interna di `Utente` non è fatta per l'uso concorrente; utenti diversi
-  invece vanno in parallelo;
+  invece vanno in parallelo. Le chiamate dello stesso utente aspettano il proprio turno (`CvSession._turn`, un
+  `asyncio.Lock`) PRIMA di prendere un posto in `upstream.slot()`: all'apertura dell'app ognuno ne chiede diverse insieme,
+  e chi è in coda dietro una chiamata sua non occupa un posto di tutto il server né un thread;
 - **cache per utente** (`ResponseCache`), con chiave `(utente, metodo, argomenti)`: i dispositivi dello stesso account
   la condividono, e una risposta già in cache non fa nemmeno partire il login a ClasseViva del secondo dispositivo. La
   durata dipende dal dato (`FRESH_SECONDS`): 5 minuti per i voti, 10 per le assenze, 15 per agenda, bacheca e registro
@@ -421,7 +424,7 @@ quindi ogni singola richiesta HTTP, anche i tre passi del login fatti dentro Cla
 |---|---|---|
 | Budget di richieste | token bucket: media al secondo e picco; chi non trova un gettone aspetta il turno, oltre l'attesa massima `503 busy` | `UPSTREAM_RATE_PER_SECOND` (5), `UPSTREAM_BURST` (15), `UPSTREAM_MAX_WAIT_SECONDS` (8) |
 | Budget di login | un secondo bucket solo per l'inizio del login (`login.php`), fino a un terzo del minuto insieme | `UPSTREAM_LOGINS_PER_MINUTE` (30) |
-| Chiamate in corso | `upstream.slot()`, un `asyncio.Semaphore` attorno a ogni `to_thread` verso ClasseViva (attesa async, nessun thread occupato) | `UPSTREAM_MAX_CONCURRENT` (6) |
+| Chiamate in corso | `upstream.slot()`, un `asyncio.Semaphore` attorno a ogni `to_thread` verso ClasseViva (attesa async, nessun thread occupato), preso dopo il turno dell'utente | `UPSTREAM_MAX_CONCURRENT` (6) |
 | Blocco di Akamai | interruttore aperto 30 minuti, poi 1 ora, poi 2 (finché non torna una risposta buona); log `ERROR` "ClasseViva BLOCCATO" | — |
 | 429 | interruttore aperto per `Retry-After` (60 s se manca) | — |
 | Guasti | 5 errori 5xx o di rete in 60 secondi: interruttore aperto 1 minuto, raddoppia fino a 10 | — |
@@ -616,7 +619,7 @@ Poi `ocr_changes`:
   riconoscerla tra una lettura e l'altra.
 
 Endpoint: `/changes`, `/changes/entrate-uscite`, `/changes/cambi-aula`, tutti con `?classe=` obbligatorio e `?data=`
-facoltativo. Richiedono il login ma non chiamano ClasseViva (niente `upstream_limit`).
+facoltativo. Richiedono il login ma non chiamano ClasseViva (non contano per `RATE_LIMIT_UPSTREAM`).
 
 ### Il ciclo del worker ([run_periodic.py](../scripts/bacheca_fetch/run_periodic.py))
 
@@ -832,7 +835,7 @@ Strategia:
 
 ## 16. Limiti noti e punti di attenzione
 
-Cose emerse dall'analisi, verificate sul codice. Nessuna è un bug bloccante; alcune vanno tenute presenti quando il
+Limiti del design attuale, verificati sul codice. Nessuno è un bug bloccante; alcuni pesano di più man mano che il
 progetto cresce.
 
 1. **Nessuna migrazione del database.** `Base.metadata.create_all` crea solo le tabelle mancanti: aggiungere o

@@ -29,7 +29,7 @@ class Settings(BaseSettings):
   # --- rate limit (richieste al minuto) ---
   rate_limit_ip: int = 300  # per IP, tutte le richieste (largo: a scuola molti studenti condividono l'IP)
   rate_limit_user: int = 60  # per utente, tutti gli endpoint
-  rate_limit_upstream: int = 20  # per utente, in più, su voti e agenda (chiamano ClasseViva)
+  rate_limit_upstream: int = 20  # per utente, chiamate vere a ClasseViva (le risposte dalla cache non contano)
   login_attempts: int = 5  # tentativi di login al minuto per (IP, username)
   login_failures: int = 10  # password sbagliate in 15 minuti per (IP, username), poi blocco
 

@@ -8,10 +8,10 @@ from pydantic import BaseModel
 from . import overview
 from .classeviva import ActiveSession
 from .config import get_settings
-from .security import current_session, upstream_limit
+from .security import current_session
 from .validation import check_date_range
 
-router = APIRouter(prefix="/agenda", tags=["Agenda"], dependencies=[Depends(upstream_limit)])
+router = APIRouter(prefix="/agenda", tags=["Agenda"], dependencies=[Depends(current_session)])
 
 TIPI = {"AGHW": "compito", "AGNT": "annotazione"}  # il resto è "evento"
 

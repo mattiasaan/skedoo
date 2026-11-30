@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import agenda, auth, grades, schedules, absences, board, didactics, changes, lessons, push, push_sender, upstream
+from . import agenda, auth, grades, schedules, absences, board, debug, didactics, changes, lessons, push, push_sender, upstream
 from .classeviva import store
 from .config import get_settings
 from .db import Base, get_engine
@@ -29,18 +29,15 @@ SECURITY_HEADERS = {
 }
 
 
-async def janitor() -> None:
-  """Le durate promesse dall'informativa (sessioni, cache delle risposte) valgono anche quando nessuno usa l'app."""
+async def every(seconds: float, job, name: str) -> None:
+  """`job` ogni `seconds` finché l'API è accesa. Un errore finisce nel log e al giro dopo si riprova: un compito di
+  servizio che muore in silenzio (es. la pulizia della memoria) si noterebbe solo dopo giorni."""
   while True:
-    await asyncio.sleep(JANITOR_SECONDS)
-    store.prune()
-
-
-async def report_upstream() -> None:
-  """Una riga di log ogni STATS_SECONDS: richieste a ClasseViva, login, errori, pause (serve a tarare i limiti)."""
-  while True:
-    await asyncio.sleep(STATS_SECONDS)
-    upstream.log_stats()
+    await asyncio.sleep(seconds)
+    try:
+      job()
+    except Exception:  # noqa: BLE001 - vedi sopra
+      logging.getLogger("skedoo").exception("%s non riuscito: riprovo tra %d s", name, seconds)
 
 
 @asynccontextmanager
@@ -49,7 +46,12 @@ async def lifespan(_: FastAPI):
     with Session(get_engine()) as db:  # se il database non risponde meglio fallire subito che a ogni richiesta
       db.execute(select(1))
     Base.metadata.create_all(get_engine())  # crea solo le tabelle che mancano (vuote finché non importi gli orari)
-  tasks = [asyncio.create_task(janitor()), asyncio.create_task(report_upstream())]
+  tasks = [
+    # le durate promesse dall'informativa (sessioni, cache delle risposte) valgono anche quando nessuno usa l'app
+    asyncio.create_task(every(JANITOR_SECONDS, store.prune, "Pulizia di sessioni e cache")),
+    # una riga di log con richieste a ClasseViva, login, errori, pause (serve a tarare i limiti)
+    asyncio.create_task(every(STATS_SECONDS, upstream.log_stats, "Contatori di ClasseViva")),
+  ]
   if settings.push_enabled:
     tasks.append(asyncio.create_task(push_sender.run_forever()))
   try:
@@ -94,10 +96,12 @@ app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.hosts)
 app.add_middleware(
   CORSMiddleware, allow_origins=settings.origins, allow_methods=["GET", "POST"],
   allow_headers=["Authorization", "Content-Type"], expose_headers=["Retry-After", "Content-Disposition"],  # il nome dei file scaricati
+  # ogni richiesta con il token fa partire prima un OPTIONS: il browser se lo ricorda fino a 2 ore (Chrome non va oltre)
+  max_age=7200,
 )
 register_error_handlers(app)
 
-for module in (auth, schedules, grades, agenda, absences, board, didactics, changes, lessons, push):
+for module in (auth, schedules, grades, agenda, absences, board, didactics, changes, lessons, push, debug):
   app.include_router(module.router)
 
 

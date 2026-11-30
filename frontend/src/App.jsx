@@ -12,13 +12,21 @@ import {
 } from './lib/session.js'
 import { useToast } from './lib/toast.js'
 import { refreshTokenIfStale } from './lib/tokenRefresh.js'
-import { clearApiCache } from './lib/useApi.js'
+import { clearApiCache, forgetApiCache } from './lib/useApi.js'
 
 const LegalPage = lazy(() => import('./screens/LegalPage.jsx'))
 
 // Schermata da mostrare dopo il login: chi è del Galilei deve prima scegliere la classe.
 function nextScreen(user) {
 	return isGalileiSchool(user?.scuola) && !getClassId(user?.id) ? 'setup' : 'app'
+}
+
+// All'avvio con un utente salvato si entra subito (i dati dell'ultima volta sono sul dispositivo) e intanto /auth/me
+// controlla il token; senza utente salvato si aspetta la risposta sulla schermata 'checking'.
+function initialScreen() {
+	if (!getToken()) return 'login'
+	const stored = getStoredUser()
+	return stored ? nextScreen(stored) : 'checking'
 }
 
 // Genitore e studente vedono la stessa classe: il secondo account del Galilei la eredita dal primo
@@ -48,7 +56,9 @@ function expiredNotice(error) {
 function App() {
 	const toast = useToast()
 	const [user, setUser] = useState(() => (getToken() ? getStoredUser() : null))
-	const [screen, setScreen] = useState(() => (getToken() ? 'checking' : 'login'))
+	const [screen, setScreen] = useState(initialScreen)
+	// > 0: c'è un token da controllare con /auth/me (all'avvio e a ogni cambio di account); cambia per ricontrollare
+	const [verifying, setVerifying] = useState(() => (getToken() ? 1 : 0))
 	const [classId, setClassIdState] = useState(() => getClassId(getStoredUser()?.id))
 	const [loginNotice, setLoginNotice] = useState('')
 	const [other, setOther] = useState(() => getOtherAccount()?.user ?? null)
@@ -74,17 +84,24 @@ function App() {
 
 	// `expired`: uscita non voluta (sessione scaduta), si ricorda chi era collegato per il prossimo accesso
 	const resetToLogin = useCallback((notice = '', { expired = false } = {}) => {
-		rememberLastLogin(expired ? getStoredUser() : null)
+		const leaving = getStoredUser()
+		// un 401 arriva da più richieste insieme (e da evento e promessa): le chiamate dopo la prima non trovano più
+		// l'utente e non devono cancellare chi era collegato
+		if (!expired) rememberLastLogin(null)
+		else if (leaving) rememberLastLogin(leaving)
+		forgetApiCache(leaving?.id) // i suoi dati salvati sul dispositivo
 		clearSession()
 		clearApiCache()
+		setVerifying(0)
 		setUser(null)
 		setLoginNotice(notice)
 		setScreen('login')
 	}, [])
 
-	// All'avvio: il token salvato è ancora valido? (il server perde le sessioni quando si riavvia)
+	// Il token in uso è ancora valido? (il server perde le sessioni quando si riavvia). La dashboard intanto è già
+	// aperta con l'utente salvato: un 401 riporta al login, un server irraggiungibile no.
 	useEffect(() => {
-		if (screen !== 'checking') return
+		if (!verifying) return undefined
 		let cancelled = false
 		api.me()
 			.then((me) => {
@@ -92,7 +109,8 @@ function App() {
 				saveUser(me)
 				setUser(me)
 				setClassIdState(getClassId(me.id))
-				setScreen(nextScreen(me))
+				// senza utente salvato si aspettava qui; con la scuola cambiata può servire la scelta della classe
+				setScreen((current) => (current === 'checking' || current === 'app' ? nextScreen(me) : current))
 				refreshTokenIfStale()
 			})
 			.catch((error) => {
@@ -100,8 +118,8 @@ function App() {
 				if (error instanceof ApiError && error.status === 401) {
 					resetToLogin(expiredNotice(error), { expired: true })
 				} else if (getStoredUser()) {
-					// server irraggiungibile: si entra comunque, le schermate mostrano l'errore con "Riprova"
-					setScreen(nextScreen(getStoredUser()))
+					// server irraggiungibile: si resta dentro, le schermate mostrano i dati salvati o l'errore con "Riprova"
+					setScreen((current) => (current === 'checking' ? nextScreen(getStoredUser()) : current))
 				} else {
 					resetToLogin(error.message)
 				}
@@ -109,7 +127,7 @@ function App() {
 		return () => {
 			cancelled = true
 		}
-	}, [screen, resetToLogin])
+	}, [verifying, resetToLogin])
 
 	// Qualsiasi richiesta con 401 (sessione chiusa, server riavviato, password cambiata) riporta al login
 	useEffect(() => {
@@ -134,14 +152,15 @@ function App() {
 		}
 	}, [loggedIn])
 
-	// Passa a un account già salvato: lo controlla /auth/me nella schermata 'checking' (la sessione può essere scaduta)
+	// Passa a un account già salvato: si entra subito e /auth/me controlla intanto la sessione (può essere scaduta)
 	function activate(account) {
 		clearApiCache()
 		setUser(account.user)
 		setClassIdState(getClassId(account.user.id))
 		setOther(getOtherAccount()?.user ?? null)
 		setLoginNotice('')
-		setScreen('checking')
+		setScreen(nextScreen(account.user))
+		setVerifying((count) => count + 1)
 	}
 
 	function handleSwitchAccount() {
@@ -215,6 +234,7 @@ function App() {
 		const account = getOtherAccount()
 		if (account) {
 			// con due account si esce solo da quello in uso e si passa all'altro
+			forgetApiCache(leaving?.id)
 			saveSession(account.token, account.user)
 			saveOtherAccount(null)
 			activate(account)

@@ -6,10 +6,10 @@ from pydantic import BaseModel, Field
 from . import overview
 from .classeviva import ActiveSession
 from .errors import AppError
-from .security import current_session, upstream_limit
+from .security import current_session
 from .validation import check_date_range
 
-router = APIRouter(prefix="/assenze", tags=["Assenze"], dependencies=[Depends(upstream_limit)])
+router = APIRouter(prefix="/assenze", tags=["Assenze"], dependencies=[Depends(current_session)])
 
 
 # Codici evento di ClasseViva

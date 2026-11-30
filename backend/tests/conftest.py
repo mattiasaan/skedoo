@@ -155,6 +155,12 @@ CLASS_2B = {"id": "2B", "nome": "2 B", "docente_coordinatore": "VERDI Luca", "po
             "giorni_attivi": ["lunedi"], "orario": {"lunedi": {"08:10": {"materia": "Fisica", "docenti": ["X Y"]}}}}
 
 
+@pytest.fixture(autouse=True)
+def _private_data_dir(tmp_path, monkeypatch):
+  """Nessun test scrive in backend/data (dati veri, nel repository): es. lo stato del worker (worker.json)."""
+  monkeypatch.setattr(get_settings(), "data_dir", tmp_path / "data")
+
+
 @pytest.fixture
 def data_dir(tmp_path):
   (tmp_path / "classi").mkdir()

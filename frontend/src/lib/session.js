@@ -169,6 +169,10 @@ export function writeJson(key, value) {
 	write(userKey(key), JSON.stringify(value))
 }
 
+export function removeJson(key) {
+	write(userKey(key), null)
+}
+
 // ---------- scuola ----------
 function normalize(value) {
 	return String(value ?? '')
