@@ -7,7 +7,7 @@
   min-height: 100dvh;
   flex-direction: column;
   align-items: center;
-  padding: clamp(40px, 9vh, 96px) var(--gutter) calc(20px + env(safe-area-inset-bottom));
+  padding: max(clamp(40px, 9vh, 96px), calc(24px + env(safe-area-inset-top))) var(--gutter) calc(20px + env(safe-area-inset-bottom));
   background: var(--bg);
 }
 
@@ -49,26 +49,6 @@
   line-height: 1.45;
 }
 
-.compat-badge {
-  display: inline-flex;
-  max-width: 100%;
-  align-items: center;
-  gap: 8px;
-  margin-top: 22px;
-  padding: 8px 16px;
-  border: 1px solid var(--border-strong);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--text-2);
-  font-size: 13px;
-  line-height: 1.35;
-}
-
-.compat-badge svg {
-  flex: 0 0 auto;
-  color: var(--accent-bright);
-}
-
 /* ---------- pannello ---------- */
 .auth-panel {
   margin-top: 28px;
@@ -99,6 +79,10 @@
 .auth-field {
   position: relative;
   margin-top: 18px;
+}
+
+.auth-field--first {
+  margin-top: 0;
 }
 
 .auth-label {
@@ -479,11 +463,6 @@
 }
 
 @media (max-width: 420px) {
-  .compat-badge {
-    padding-inline: 12px;
-    font-size: 12px;
-  }
-
   .auth-submit {
     font-size: 14px;
   }
@@ -507,7 +486,7 @@
 
 @media (max-height: 700px) {
   .auth-page {
-    padding-top: 28px;
+    padding-top: max(28px, calc(16px + env(safe-area-inset-top)));
   }
 
   .brand-mark {

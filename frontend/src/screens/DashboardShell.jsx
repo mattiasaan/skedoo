@@ -158,7 +158,7 @@ function DashboardShell({ user, classId, onLogout, onChangeClass, otherAccount, 
 								<div>
 									<div className="topbar__title-row">
 										<strong className="topbar__brand">Skedoo</strong>
-										<span className="badge badge--accent">CV Synced</span>
+										<span className="badge badge--accent">Sincronizzato</span>
 									</div>
 									<small><span aria-hidden="true" className="live-dot" />{school || 'ClasseViva'}</small>
 								</div>

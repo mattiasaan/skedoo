@@ -49,23 +49,13 @@ function Login({ onLogin, notice: initialNotice, remembered, adding = false, cur
 
 	return (
 		<AuthLayout
-			subtitle={adding ? addingSubtitle(current) : 'Accedi al tuo registro elettronico ClasseViva'}
-			title={adding ? 'Aggiungi un account' : undefined}
-			badge={(
-				<div className="compat-badge">
-					<Icon name="shield" size={16} />
-					<span>Compatibile con Spaggiari ClasseViva &amp; Multi-Istituto</span>
-				</div>
-			)}
+			subtitle={adding ? addingSubtitle(current) : 'Accedi con le credenziali di ClasseViva'}
+			title={adding ? 'Aggiungi un account' : returning && remembered?.nome ? `Ciao ${remembered.nome}!` : undefined}
 		>
-			<form className="auth-panel" onSubmit={handleSubmit} aria-labelledby="credentials-title" noValidate>
-				<h2 className="auth-panel__title auth-panel__title--divided" id="credentials-title">
-					{adding ? 'Secondo account' : returning && remembered?.nome ? `Ciao ${remembered.nome}!` : 'Credenziali Personali'}
-				</h2>
-
-				<div className="auth-field">
+			<form className="auth-panel" onSubmit={handleSubmit} aria-labelledby="auth-title" noValidate>
+				<div className="auth-field auth-field--first">
 					<div className="auth-label-row">
-						<label className="auth-label" htmlFor="username">Codice Personale o Email</label>
+						<label className="auth-label" htmlFor="username">Codice personale o email</label>
 						{returning && (
 							<button className="auth-text-button" onClick={switchAccount} type="button">
 								Non sei tu?
@@ -81,7 +71,7 @@ function Login({ onLogin, notice: initialNotice, remembered, adding = false, cur
 							id="username"
 							name="username"
 							onChange={(event) => setUsername(event.target.value)}
-							placeholder="es. S1234567X o mario.rossi@studenti"
+							placeholder="es. S1234567X"
 							required
 							spellCheck="false"
 							value={username}
@@ -155,9 +145,8 @@ function Login({ onLogin, notice: initialNotice, remembered, adding = false, cur
 					</button>
 				)}
 				<p className="auth-consent">
-					Accedendo accetti i <a href="#termini">Termini di servizio</a> e dichiari di aver letto l'
-					<a href="#privacy">Informativa privacy</a>. La password serve solo a collegarti a ClasseViva: non viene mai
-					scritta su disco e, finché resti collegato, il server la tiene solo cifrata in memoria.
+					Accedendo accetti i <a href="#termini">Termini</a> e l'<a href="#privacy">Informativa privacy</a>.
+					La password non viene mai salvata su disco.
 				</p>
 			</form>
 		</AuthLayout>

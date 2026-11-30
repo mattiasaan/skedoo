@@ -1,7 +1,7 @@
 import { Icon } from './Icon.jsx'
 
 /** Cornice comune di Login (passo 1) e configurazione classe (passo 2). */
-export function AuthLayout({ title = 'Bentornato!', subtitle, badge, children }) {
+export function AuthLayout({ title = 'Bentornato!', subtitle, children }) {
 	return (
 		<main className="auth-page">
 			<div className="auth-page__inner">
@@ -11,7 +11,6 @@ export function AuthLayout({ title = 'Bentornato!', subtitle, badge, children })
 					</div>
 					<h1 id="auth-title">{title}</h1>
 					{subtitle && <p>{subtitle}</p>}
-					{badge}
 				</header>
 
 				{children}

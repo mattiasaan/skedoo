@@ -133,7 +133,7 @@ function Simulator({ subjects }) {
 			<button aria-controls="simulator-body" aria-expanded={open} className="simulator-card__heading" onClick={() => setOpen((value) => !value)} type="button">
 				<span className="icon-tile"><Icon name="clipboard" size={18} /></span>
 				<span>
-					<strong className="simulator-card__title">Simulatore Media &amp; Obiettivo</strong>
+					<strong className="simulator-card__title">Simulatore di media e obiettivo</strong>
 					<small>{open ? 'Calcolo del prossimo voto necessario' : `${subject.name}: tocca per calcolare il voto necessario`}</small>
 				</span>
 				<Icon className="simulator-card__chevron" name="chevronDown" size={18} />
@@ -234,7 +234,7 @@ function Comparison({ subjects }) {
 	if (!rows.length) return null
 	return (
 		<section className="card comparison-card" aria-labelledby="comparison-heading">
-			<h3 id="comparison-heading">Confronto Medie &amp; Soglia 6.0</h3>
+			<h3 id="comparison-heading">Confronto medie e soglia del 6</h3>
 			<p className="card-hint">Benchmark sufficienza ministeriale</p>
 			<div className="comparison">
 				<span className="comparison__threshold" aria-hidden="true" />

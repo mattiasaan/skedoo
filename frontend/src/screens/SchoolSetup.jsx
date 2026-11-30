@@ -56,12 +56,12 @@ function SchoolSetup({ initialClassId, onDone, onCancel }) {
 	}
 
 	return (
-		<AuthLayout subtitle="Accedi al tuo registro elettronico ClasseViva">
+		<AuthLayout title="Scegli la tua classe" subtitle="Serve per mostrarti l'orario giusto">
 			<form className="auth-panel auth-panel--setup" onSubmit={handleSubmit} aria-labelledby="setup-title">
-				<h2 className="auth-panel__title" id="setup-title">Seleziona la tua Scuola</h2>
+				<h2 className="auth-panel__title" id="setup-title">La tua classe</h2>
 
 				<div className="auth-field" ref={wrapperRef}>
-					<span className="auth-label" id={`${listId}-label`}>Classe &amp; Indirizzo di Studio</span>
+					<span className="auth-label" id={`${listId}-label`}>Classe e indirizzo di studio</span>
 					<button
 						aria-controls={listId}
 						aria-expanded={open}

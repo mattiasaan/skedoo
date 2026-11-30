@@ -264,7 +264,7 @@ function SettingsSection() {
 				<label className="settings-row">
 					<span className="settings-row__icon settings-row__icon--plain"><Icon name="swap" size={19} /></span>
 					<span className="settings-row__copy">
-						<strong>Avvisi Cambi Orario &amp; Supplenze</strong>
+						<strong>Avvisi su cambi d'orario e supplenze</strong>
 						<small>Mostra il badge delle notifiche quando cambia l'orario o arriva una circolare</small>
 					</span>
 					<input checked={alertsOn} className="switch__input" onChange={(event) => toggleAlerts(event.target.checked)} type="checkbox" />
