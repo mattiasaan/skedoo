@@ -155,5 +155,41 @@ class TestRiquadriAttaccati(unittest.TestCase):
         self.assertEqual([b.famiglia for b in sinistra(img) if b.y >= 230], ["chiaro"])
 
 
+def bgr(h, s, v):
+    return tuple(int(x) for x in cv2.cvtColor(np.uint8([[[h, s, v]]]), cv2.COLOR_HSV2BGR)[0, 0])
+
+
+class TestRiquadriInformativi(unittest.TestCase):
+    """I riquadri informativi chiari contengono nomi di docenti: quelli che per forma o colore non possono
+    essere ENTRA/ESCE/NO LEZ. non vanno letti (ne' inviati a Gemini). Colori e proporzioni dai cartelloni veri."""
+
+    def famiglia(self, x0, y0, x1, y1, colore):
+        img = cartellone(RIGHE[:4])
+        cv2.rectangle(img, (x0, y0), (x1, y1), colore, -1)
+        _testo(img, "TESTO", x0 + 20, y0 + 20)
+        return next(b.famiglia for b in segmenta_riquadri(img) if abs(b.y - y0) <= 2 and abs(b.x - x0) <= 2)
+
+    def test_riquadri_entra_esce_no_lez_restano(self):
+        for nome, colore in (("giallo", bgr(30, 254, 255)), ("chiaro", bgr(59, 51, 255)),
+                             ("chiaro", bgr(90, 51, 255)), ("bianco", bgr(0, 0, 255))):
+            with self.subTest(colore=colore):
+                self.assertEqual(self.famiglia(7, 120, 291, 156, colore), nome)
+        self.assertEqual(self.famiglia(7, 120, 291, 186, bgr(59, 51, 255)), "chiaro")   # con due righe di note
+
+    def test_largo_su_due_colonne(self):           # DOCENTI ASSENTI
+        self.assertEqual(self.famiglia(7, 400, 597, 445, bgr(90, 51, 255)), "info")
+
+    def test_alto_come_una_tabella(self):           # LABORATORI DI ORIENTAMENTO
+        self.assertEqual(self.famiglia(7, 100, 291, 230, bgr(45, 2, 255)), "info")
+
+    def test_giallo_spento(self):                   # MUSE - TRENTO
+        self.assertEqual(self.famiglia(7, 120, 291, 156, bgr(22, 160, 174)), "info")
+
+    def test_bianco_sporco(self):                   # GITA DI CLASSE, FORMAZIONE SCUOLA LAVORO
+        for colore in (bgr(13, 34, 253), bgr(27, 11, 234)):
+            with self.subTest(colore=colore):
+                self.assertEqual(self.famiglia(7, 120, 291, 156, colore), "info")
+
+
 if __name__ == "__main__":
     unittest.main()

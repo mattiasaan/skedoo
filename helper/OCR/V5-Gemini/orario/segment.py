@@ -184,6 +184,27 @@ def _unisci_pannello_rosso(img: np.ndarray, boxes: List["Box"], max_gap=8, tol_x
     return boxes
 
 
+def _puo_essere_entra_esce(img: np.ndarray, b: "Box") -> bool:
+    """Un riquadro ENTRA/ESCE/NO LEZ. sta in una colonna, e' basso e ha un colore pieno.
+
+    I riquadri informativi chiari (tabella dei laboratori, DOCENTI ASSENTI, gite, F.S.L.) contengono nomi di
+    docenti e non vanno inviati a Gemini. Prima di leggerli non si distinguono con certezza, ma molti si
+    riconoscono da forma e colore. Sulle foto i riquadri ENTRA/ESCE/NO LEZ. sono larghi 0.45-0.49
+    dell'immagine e alti al massimo 0.14, gialli (H 30, S/V ~255) o bianchi (S <= 1); gli informativi esclusi
+    sono larghi su due colonne (0.99), alti come una tabella (0.37-0.49), gialli spenti (S 151, V 174) o
+    bianchi sporchi (S 34; V 234). Le soglie lasciano margine ampio da entrambe le parti."""
+    H, W = img.shape[:2]
+    if b.w > 0.6 * W or b.h > 0.25 * H:
+        return False
+    med = np.median(img[b.y + 3:b.y + b.h - 3, b.x + 3:b.x + b.w - 3].reshape(-1, 3), axis=0)
+    _, s, v = (int(x) for x in cv2.cvtColor(np.uint8([[med]]), cv2.COLOR_BGR2HSV)[0, 0])
+    if b.famiglia == "giallo":
+        return s > 200 and v > 200
+    if b.famiglia == "bianco":
+        return s < 25 and v > 245
+    return True
+
+
 def _classifica(img: np.ndarray, x, y, w, h):
     inner = img[y + 3:y + h - 3, x + 3:x + w - 3]
     if inner.size == 0:
@@ -194,6 +215,15 @@ def _classifica(img: np.ndarray, x, y, w, h):
     if b.famiglia == "cambio_aula" and not _bordi_rossi(img, b):
         b.famiglia = "info"     # scritta su fascia rossa dentro un riquadro di altro colore, non un pannello
     return b
+
+
+def _escludi_informativi(img: np.ndarray, boxes: List[Box]) -> List[Box]:
+    """Riquadri chiari che per forma o colore non possono essere ENTRA/ESCE/NO LEZ.: informativi, quindi non
+    letti e non inviati (dopo la divisione dei riquadri attaccati, che puo' renderli piu' bassi)."""
+    for b in boxes:
+        if b.famiglia in ("giallo", "chiaro", "bianco") and not _puo_essere_entra_esce(img, b):
+            b.famiglia = "info"
+    return boxes
 
 
 def _separatori(crop: np.ndarray, min_parte=20, min_spessore=2, quota=0.9):
@@ -251,6 +281,7 @@ def segmenta_riquadri(img: np.ndarray, min_area=300) -> List[Box]:
         if b is not None:
             boxes.append(b)
     boxes = _dividi_riquadri_uniti(img, boxes)
+    boxes = _escludi_informativi(img, boxes)
     boxes = _unisci_pannello_rosso(img, boxes)
     boxes.sort(key=lambda b: (b.x > img.shape[1] * 0.5, b.y, b.x))
     return boxes

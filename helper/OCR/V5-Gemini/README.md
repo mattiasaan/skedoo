@@ -35,7 +35,12 @@ alla pari):
   un pannello CAMBIO AULA: è informativo e non viene inviato. Prima le sue "righe" diventavano voci `bassa`;
 - due riquadri chiari attaccati, separati solo dal bordo nero sottile (14 maggio: ESCE ALLE 11.45 e 12.35), vengono
   divisi su una linea scura da bordo a bordo spessa almeno 2 px. Se comunque un'altra intestazione (ENTRA/ESCE ALLE,
-  NO LEZ.) finisce nella nota di un riquadro, la voce è `bassa` (`altro_riquadro_nella_nota`), non più `alta`.
+  NO LEZ.) finisce nella nota di un riquadro, la voce è `bassa` (`altro_riquadro_nella_nota`), non più `alta`;
+- un riquadro chiaro che per forma o colore non può essere ENTRA/ESCE/NO LEZ. è informativo (non letto, non inviato):
+  largo più di 0.6 dell'immagine (DOCENTI ASSENTI), alto più di 0.25 (tabelle), giallo spento (S o V ≤ 200) o bianco
+  non pieno (S ≥ 25 o V ≤ 245). I riquadri veri stanno su una colonna (0.45-0.49), sono alti al massimo 0.14 e hanno
+  colori pieni. Informativi con forma e colore di un riquadro vero vengono comunque inviati;
+- "TUTTE LE CLASSI" sotto un'intestazione vale per tutte le classi dell'elenco (`media`, `tutte_le_classi`).
 
 I riquadri informativi (FSL, viaggi, docenti assenti) con `"leggi_note_libere": false` (default della V4)
 non vengono letti e quindi **non vengono inviati a Google**. Vengono inviati solo titolo, riquadri

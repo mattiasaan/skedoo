@@ -228,6 +228,14 @@ class TestColoreRiquadri(unittest.TestCase):
                 self.assertEqual((r.kind, [c.classe for c in r.classi]), ("nolez", ["4E"]))
                 self.assertEqual(V4.valuta(r).affidabilita, "alta")
 
+    def test_tutte_le_classi(self):
+        """31 marzo: 'ESCE ALLE 16.10 / TUTTE LE CLASSI' era una voce bassa senza classi (non mostrata)."""
+        r = G.parse_riquadro(["ESCE ALLE 16.10", "TUTTE LE CLASSI"], "chiaro", self.cfg)
+        self.assertEqual([c.classe for c in r.classi], self.cfg["classi_valide"])
+        self.assertEqual(r.note_lines, [])
+        esito = V4.valuta(r)
+        self.assertEqual((esito.affidabilita, esito.motivi), ("media", ["tutte_le_classi"]))
+
     def test_entra_esce_col_colore_sbagliato_restano_bassa(self):
         r = G.parse_riquadro(["ESCE ALLE 12.35", "1 D"], "giallo", self.cfg)
         self.assertIn("colore_giallo_incoerente_con_esce", r.problems)
