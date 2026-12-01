@@ -23,13 +23,18 @@ quello della pipeline originale della V4 (`orario/pipeline.py`).
 Differenze rispetto alla V4: `motore.modello` (es. `gemini-flash-latest`) e `motore.scala`; i titoli con il giorno
 abbreviato (`MER. 25 NOVEMBRE`) vengono riconosciuti; per i riquadri NO LEZ. POM. il colore non conta (la scuola li
 stampa sia bianchi sia gialli), mentre per ENTRA/ESCE il controllo del colore resta.
-Un ritaglio che Gemini non restituisce diventa una voce `bassa` (`lettura_fallita`), come un errore di lettura nella V4.
+I ritagli che Gemini salta vengono richiesti una seconda volta, da soli (una richiesta in più, solo in quel caso): il
+worker mette in cache il risultato di un cartellone e non lo rilegge. Se mancano ancora diventano voci `bassa`
+(`lettura_fallita`), come un errore di lettura nella V4.
 
 Correzioni alla segmentazione e al titolo (valgono anche per `orario/pipeline.py`, quindi il confronto con la V4 resta
 alla pari):
 - se il taglio X-Y spezza il pannello CAMBIO AULA (due righe nere attaccate, con accanto solo legno), i pezzi allineati,
   attaccati e con i bordi laterali rossi vengono riuniti. Prima il pezzo sotto, quasi tutto nero, finiva tra i
-  riquadri informativi e le sue righe andavano perse senza nessun avviso (cartellone del 2 dicembre: 2B e 3L);
+  riquadri informativi e le sue righe andavano perse senza nessun avviso (cartellone del 2 dicembre: 2B e 3L).
+  Le distanze sono relative all'immagine e i frammenti rimasti dentro il pannello riunito si scartano;
+- un riquadro con i lati rossi è un pannello CAMBIO AULA anche se il colore mediano è scuro o arancio (tante righe
+  nere o gialle). Prima l'intero pannello poteva finire tra gli informativi (2 dicembre ricompresso in JPEG);
 - un secondo riquadro blu che non è un titolo leggibile (es. ATTIVITÀ MODULARE) non sostituisce un titolo già letto;
 - un riquadro rosso al centro ma non sui lati (es. "CLASSI IN F.S.L." beige con la scritta su una fascia rossa) non è
   un pannello CAMBIO AULA: è informativo e non viene inviato. Prima le sue "righe" diventavano voci `bassa`;

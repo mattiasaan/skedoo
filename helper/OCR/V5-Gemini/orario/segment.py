@@ -149,14 +149,21 @@ def _bordi_rossi(img: np.ndarray, b: "Box", spessore=6, soglia=0.5) -> bool:
     return bool((rosso[:, :spessore].mean() + rosso[:, -spessore:].mean()) / 2 >= soglia)
 
 
-def _unisci_pannello_rosso(img: np.ndarray, boxes: List["Box"], max_gap=8, tol_x=6) -> List["Box"]:
+def _unisci_pannello_rosso(img: np.ndarray, boxes: List["Box"], max_gap=None, tol_x=None) -> List["Box"]:
     """Riunisce i pezzi del pannello CAMBIO AULA spezzati dal taglio X-Y.
 
     Il primo taglio orizzontale guarda tutta la larghezza dell'immagine: se accanto al pannello c'e' solo
     legno e due righe nere del pannello si toccano, la riga di separazione e' quasi tutta "vuoto" e il
     pannello viene diviso. Il pezzo sotto, quasi tutto nero, finirebbe tra i riquadri informativi (non
     letti) e le sue righe andrebbero perse. Si uniscono i riquadri allineati, attaccati in verticale e con
-    i bordi laterali rossi, se almeno uno dei due e' gia' riconosciuto come pannello."""
+    i bordi laterali rossi, se almeno uno dei due e' gia' riconosciuto come pannello.
+
+    Distanze relative all'immagine (cartellone ingrandito: una riga nera alta diventa "vuoto" e il taglio la
+    sbriciola in pezzi grandi come parole, che restano tra i due pezzi del pannello): i riquadri rimasti
+    dentro il pannello riunito si scartano, altrimenti darebbero righe doppie."""
+    H, W = img.shape[:2]
+    max_gap = max(8, round(0.035 * H)) if max_gap is None else max_gap
+    tol_x = max(6, round(0.012 * W)) if tol_x is None else tol_x
     boxes = list(boxes)
     unito = True
     while unito:
@@ -181,7 +188,12 @@ def _unisci_pannello_rosso(img: np.ndarray, boxes: List["Box"], max_gap=8, tol_x
                 break
             if unito:
                 break
-    return boxes
+    pannelli = [p for p in boxes if p.famiglia == "cambio_aula"]
+
+    def dentro(b, p, m=2):
+        return (b is not p and b.x >= p.x - m and b.y >= p.y - m
+                and b.x + b.w <= p.x + p.w + m and b.y + b.h <= p.y + p.h + m)
+    return [b for b in boxes if not any(dentro(b, p) for p in pannelli)]
 
 
 def _puo_essere_entra_esce(img: np.ndarray, b: "Box") -> bool:
@@ -214,6 +226,11 @@ def _classifica(img: np.ndarray, x, y, w, h):
     b = Box(x, y, w, h, col, famiglia_da_colore(col, y))
     if b.famiglia == "cambio_aula" and not _bordi_rossi(img, b):
         b.famiglia = "info"     # scritta su fascia rossa dentro un riquadro di altro colore, non un pannello
+    elif b.famiglia == "info" and _bordi_rossi(img, b):
+        # pannello con tante righe nere o gialle: il colore mediano e' rosso scuro, nero o arancio, ma i lati
+        # sono rossi (i riquadri arancio/pesca hanno lati 0). Prima finiva tra i riquadri informativi e si
+        # perdevano tutti i cambi aula (2 dicembre in JPEG, 3 giugno rimpicciolito).
+        b.colore, b.famiglia = "rosso", "cambio_aula"
     return b
 
 

@@ -102,6 +102,37 @@ class TestPannelloSpezzato(unittest.TestCase):
         _testo(img, "CLASSI IN F.S.L. : 5 MAT + 5 T", PX0 + 20, 208)
         self.assertEqual([b.famiglia for b in destra(img)], ["info", "cambio_aula"])
 
+    def test_pannello_quasi_tutto_nero(self):
+        """Righe nere alte e attaccate (filo rosso di 2 px): il nero copre ~70% del pannello e il colore mediano
+        non e' rosso, ma i lati si'. Prima il pannello finiva tra i riquadri informativi e si perdevano tutti i
+        cambi aula (2 dicembre ricompresso in JPEG: mediana BGR 9,5,88)."""
+        img = cartellone([])
+        y = 240
+        cv2.rectangle(img, (PX0, y), (PX1 - 1, y + 16 + 16 * len(RIGHE) + 2), ROSSO, -1)
+        _testo(img, "CAMBI DI AULA", 420, y + 12)
+        y += 16
+        for s in RIGHE:
+            cv2.rectangle(img, (AMPIA[0], y), (AMPIA[1], y + 13), NERO, -1)
+            _testo(img, s, AMPIA[0] + 30, y + 10)
+            y += 16
+        pannelli = [b for b in destra(img) if b.famiglia == "cambio_aula"]
+        self.assertEqual(len(pannelli), 1)
+        self.assertEqual(len(righe_pannello(pannelli[0].crop(img))), 1 + len(RIGHE))
+
+    def test_pezzi_lontani_in_un_cartellone_grande(self):
+        """Cartellone a 2x: una riga nera alta diventa "vuoto" e il taglio la sbriciola, lasciando i due pezzi
+        del pannello a ~30 px. Le distanze per riunirli sono relative all'immagine (prima: 8 px fissi)."""
+        img = cv2.resize(cartellone([]), None, fx=2, fy=2, interpolation=cv2.INTER_NEAREST)
+        x0, x1 = 2 * PX0, 2 * PX1 - 1
+        for ya, yb in ((480, 614), (644, 782)):
+            cv2.rectangle(img, (x0, ya), (x1, yb), ROSSO, -1)
+            for y in range(ya + 8, yb - 24, 32):
+                cv2.rectangle(img, (2 * STRETTA[0], y), (2 * STRETTA[1], y + 23), NERO, -1)
+                _testo(img, "1 A : 09.50 - 10.40 AULA B215", 2 * STRETTA[0] + 8, y + 17, 0.66)
+        pannelli = [b for b in destra(img) if b.famiglia == "cambio_aula"]
+        self.assertEqual(len(pannelli), 1)
+        self.assertEqual((pannelli[0].y, pannelli[0].y + pannelli[0].h), (480, 783))
+
     def test_pannello_normale_invariato(self):
         img = cartellone(RIGHE[:4])
         pannelli = [b for b in destra(img) if b.famiglia == "cambio_aula"]

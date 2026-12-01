@@ -101,8 +101,24 @@ class TestGeminiEngine(unittest.TestCase):
         self.assertNotIn(KEY, seen["url"])
 
     def test_unita_mancante_e_id_sconosciuto(self):
-        e = FakeEngine([risposta([{"id": "u02", "righe": ["x"]}, {"id": "u99", "righe": ["y"]}])])
+        """Il ritaglio saltato si richiede una seconda volta, da solo; se manca ancora resta non letto."""
+        e = FakeEngine([risposta([{"id": "u02", "righe": ["x"]}, {"id": "u99", "righe": ["y"]}]),
+                        risposta([])])
         self.assertEqual(e.read_batch([("a", "riga", crop()), ("b", "riga", crop())]), {"b": ["x"]})
+        self.assertEqual(len(e.calls), 2)
+        seconda = e.calls[1][2]["contents"][0]["parts"]
+        self.assertEqual(sum("inline_data" in p for p in seconda), 1)
+
+    def test_unita_mancante_letta_al_secondo_tentativo(self):
+        e = FakeEngine([risposta([{"id": "u02", "righe": ["x"]}]), eco])
+        self.assertEqual(e.read_batch([("a", "riga", crop()), ("b", "riga", crop())]),
+                         {"a": ["testo u01"], "b": ["x"]})
+        self.assertEqual(len(e.calls), 2)
+
+    def test_nessun_secondo_tentativo_se_tutto_letto(self):
+        e = FakeEngine([eco])
+        e.read_batch([("a", "riga", crop()), ("b", "riga", crop())])
+        self.assertEqual(len(e.calls), 1)
 
     def test_blocchi(self):
         e = FakeEngine([eco, eco, eco], max_unita_per_richiesta=2)

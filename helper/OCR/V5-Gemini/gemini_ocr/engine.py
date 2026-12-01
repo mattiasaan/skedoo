@@ -260,9 +260,7 @@ class GeminiEngine:
             raise GeminiUnavailable(f"Gemini non disponibile: {'; '.join(temporanei)}")
         raise QuotaExhausted(f"Gemini: nessun modello disponibile ({ultimo or 'quote esaurite'})")
 
-    def read_batch(self, items) -> dict:
-        """items: [(uid, kind, crop)] -> {uid: [righe lette]}. Un uid assente = non letto dal modello."""
-        out = {}
+    def _leggi_tutti(self, items, out: dict) -> None:
         for start in range(0, len(items), self.batch):
             blocco = items[start:start + self.batch]
             ids = {f"u{i:02d}": uid for i, (uid, _, _) in enumerate(blocco, start + 1)}
@@ -270,6 +268,18 @@ class GeminiEngine:
             for sid, righe in letti.items():
                 if sid in ids and ids[sid] not in out:
                     out[ids[sid]] = righe
+
+    def read_batch(self, items) -> dict:
+        """items: [(uid, kind, crop)] -> {uid: [righe lette]}. Un uid assente = non letto dal modello.
+
+        I ritagli che il modello salta vengono richiesti una seconda volta, da soli: il worker mette in cache il
+        risultato di un cartellone e non lo rilegge, quindi una riga saltata resterebbe persa (voce 'bassa')."""
+        out = {}
+        self._leggi_tutti(items, out)
+        mancanti = [it for it in items if it[0] not in out]
+        if mancanti:
+            self._log(f"[GEMINI] {len(mancanti)} ritagli non restituiti: li richiedo una seconda volta")
+            self._leggi_tutti(mancanti, out)
         return out
 
     def read(self, crop, kind) -> list:
