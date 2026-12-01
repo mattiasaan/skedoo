@@ -244,7 +244,13 @@ def _applica(res, u, let, letti, cfg):
 
     if t == "titolo":
         e = valuta(p, let.errore)
-        if p is not None and not p.fatal:
+        letto_bene = p is not None and not p.fatal
+        if not letto_bene and res["data_iso"]:
+            # Un altro riquadro blu (es. ATTIVITA' MODULARE) che non e' un titolo: il titolo vero e' gia'
+            # stato letto e non va sostituito. Il riquadro e' informativo, come quelli non letti.
+            let.esito = Esito()
+            return
+        if letto_bene:
             res["giorno"], res["data_numero"], res["mese"] = p.giorno, p.numero, p.mese
             res["data"] = f"{p.numero:02d} {p.mese}"
             res["data_iso"] = p.iso

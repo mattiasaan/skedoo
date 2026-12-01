@@ -134,6 +134,53 @@ class Box:
                    max(0, self.x - pad):min(W, self.x + self.w + pad)]
 
 
+def _bordi_rossi(img: np.ndarray, b: "Box", spessore=6, soglia=0.6) -> bool:
+    """Bordi sinistro e destro del riquadro rossi (rosso vero, non arancio): e' un pezzo del pannello
+    CAMBIO AULA."""
+    c = img[b.y:b.y + b.h, b.x:b.x + b.w]
+    if c.shape[1] < 3 * spessore:
+        return False
+    hsv = cv2.cvtColor(c, cv2.COLOR_BGR2HSV)
+    h, s, v = hsv[:, :, 0], hsv[:, :, 1], hsv[:, :, 2]
+    rosso = ((h <= 8) | (h >= 170)) & (s > 150) & (v > 100)
+    return bool(rosso[:, :spessore].mean() >= soglia and rosso[:, -spessore:].mean() >= soglia)
+
+
+def _unisci_pannello_rosso(img: np.ndarray, boxes: List["Box"], max_gap=8, tol_x=6) -> List["Box"]:
+    """Riunisce i pezzi del pannello CAMBIO AULA spezzati dal taglio X-Y.
+
+    Il primo taglio orizzontale guarda tutta la larghezza dell'immagine: se accanto al pannello c'e' solo
+    legno e due righe nere del pannello si toccano, la riga di separazione e' quasi tutta "vuoto" e il
+    pannello viene diviso. Il pezzo sotto, quasi tutto nero, finirebbe tra i riquadri informativi (non
+    letti) e le sue righe andrebbero perse. Si uniscono i riquadri allineati, attaccati in verticale e con
+    i bordi laterali rossi, se almeno uno dei due e' gia' riconosciuto come pannello."""
+    boxes = list(boxes)
+    unito = True
+    while unito:
+        unito = False
+        for a in boxes:
+            for b in boxes:
+                if a is b or b.y < a.y:
+                    continue
+                gap = b.y - (a.y + a.h)
+                if not (0 <= gap <= max_gap and abs(a.x - b.x) <= tol_x
+                        and abs((a.x + a.w) - (b.x + b.w)) <= tol_x):
+                    continue
+                if "cambio_aula" not in (a.famiglia, b.famiglia):
+                    continue
+                if not (_bordi_rossi(img, a) and _bordi_rossi(img, b)):
+                    continue
+                x0, x1 = min(a.x, b.x), max(a.x + a.w, b.x + b.w)
+                boxes.remove(a)
+                boxes.remove(b)
+                boxes.append(Box(x0, a.y, x1 - x0, b.y + b.h - a.y, "rosso", "cambio_aula"))
+                unito = True
+                break
+            if unito:
+                break
+    return boxes
+
+
 def segmenta_riquadri(img: np.ndarray, min_area=300) -> List[Box]:
     m = _gap_mask(img)
     leaves = []
@@ -148,6 +195,7 @@ def segmenta_riquadri(img: np.ndarray, min_area=300) -> List[Box]:
         med = np.median(inner.reshape(-1, 3), axis=0)
         col = nome_colore(med)
         boxes.append(Box(x, y, w, h, col, famiglia_da_colore(col, y)))
+    boxes = _unisci_pannello_rosso(img, boxes)
     boxes.sort(key=lambda b: (b.x > img.shape[1] * 0.5, b.y, b.x))
     return boxes
 

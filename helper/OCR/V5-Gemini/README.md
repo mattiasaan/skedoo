@@ -25,6 +25,13 @@ abbreviato (`MER. 25 NOVEMBRE`) vengono riconosciuti; per i riquadri NO LEZ. POM
 stampa sia bianchi sia gialli), mentre per ENTRA/ESCE il controllo del colore resta.
 Un ritaglio che Gemini non restituisce diventa una voce `bassa` (`lettura_fallita`), come un errore di lettura nella V4.
 
+Correzioni alla segmentazione e al titolo (valgono anche per `orario/pipeline.py`, quindi il confronto con la V4 resta
+alla pari):
+- se il taglio X-Y spezza il pannello CAMBIO AULA (due righe nere attaccate, con accanto solo legno), i pezzi allineati,
+  attaccati e con i bordi laterali rossi vengono riuniti. Prima il pezzo sotto, quasi tutto nero, finiva tra i
+  riquadri informativi e le sue righe andavano perse senza nessun avviso (cartellone del 2 dicembre: 2B e 3L);
+- un secondo riquadro blu che non è un titolo leggibile (es. ATTIVITÀ MODULARE) non sostituisce un titolo già letto.
+
 I riquadri informativi (FSL, viaggi, docenti assenti) con `"leggi_note_libere": false` (default della V4)
 non vengono letti e quindi **non vengono inviati a Google**. Vengono inviati solo titolo, riquadri
 ENTRA/ESCE/NO LEZ. e righe dei cambi aula.

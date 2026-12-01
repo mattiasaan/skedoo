@@ -143,6 +143,52 @@ class TestTitoloAbbreviato(unittest.TestCase):
         self.assertEqual(valuta(sbagliato).affidabilita, "bassa")
 
 
+class TestSecondoRiquadroBlu(unittest.TestCase):
+    """Il 1 dicembre il riquadro ATTIVITA' MODULARE, blu come il titolo, sostituiva il titolo già letto:
+    titolo 'bassa' e cartellone da verificare anche se la data era giusta."""
+
+    TITOLO = ["MARTEDÌ 01 DICEMBRE"]
+    MODULARE = ["ATTIVITÀ MODULARE", "1 MAQ 14.30 - 17.30 LAB. D202", "ROBOTICA EDUCATIVA"]
+
+    def setUp(self):
+        import numpy as np
+        import cv2
+        self.cfg = dict(load_config(), anno=2026, salva_ritagli=False)
+        img = np.full((452, 604, 3), (20, 50, 100), np.uint8)              # legno
+        cv2.rectangle(img, (7, 8), (601, 40), (255, 0, 0), -1)            # titolo
+        cv2.rectangle(img, (7, 339), (287, 386), (255, 0, 0), -1)         # attività modulare
+        self.img = img
+
+    def leggi(self, primo, secondo):
+        class Motore(FintoGemini):
+            def read_batch(self, items):
+                titoli = [uid for uid, kind, _ in items if kind == "titolo"]
+                return {uid: (primo if uid == titoli[0] else secondo) for uid in titoli}
+        units = G.costruisci_unita(self.img, "cartellone", self.cfg)
+        self.assertEqual([u.kind for u in units], ["titolo", "titolo"])
+        return G.processa_array(self.img, "cartellone.png", Motore(), self.cfg, log=lambda m: None)
+
+    def test_titolo_gia_letto_non_viene_sostituito(self):
+        res = self.leggi(self.TITOLO, self.MODULARE)
+        self.assertEqual(res["data_iso"], "2026-12-01")
+        self.assertEqual(res["titolo_unit_id"], "cartellone_01_titolo")
+        self.assertEqual(res["titolo_affidabilita"], "alta")
+        self.assertEqual(res["stato"], "completo")
+        self.assertEqual(res["da_verificare"], [])
+
+    def test_titolo_illeggibile_resta_da_verificare(self):
+        res = self.leggi(self.MODULARE, self.MODULARE)
+        self.assertIsNone(res["data_iso"])
+        self.assertEqual(res["titolo_affidabilita"], "bassa")
+        self.assertEqual(res["stato"], "da_verificare")
+
+    def test_titolo_letto_dopo_un_riquadro_illeggibile(self):
+        res = self.leggi(self.MODULARE, self.TITOLO)
+        self.assertEqual(res["data_iso"], "2026-12-01")
+        self.assertEqual(res["titolo_unit_id"], "cartellone_02_titolo")
+        self.assertEqual(res["titolo_affidabilita"], "alta")
+
+
 class TestColoreRiquadri(unittest.TestCase):
     def setUp(self):
         self.cfg = load_config()
