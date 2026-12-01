@@ -28,7 +28,7 @@
   "aule_file": "elenchi/aule.json",
   "leggi_note_libere": false,
   "gemini": {
-    "models": ["gemini-flash-latest", "gemini-flash-lite-latest"],
+    "models": ["gemini-flash-lite-latest", "gemini-flash-latest"],
     "scale": 2,
     "timeout_s": 90,
     "max_unita_per_richiesta": 40,
