@@ -1,7 +1,7 @@
 # Servizio OCR dei cartelloni con l'API Gemini (service.py). Nessun modello locale: niente Ollama.
 # Contesto di build: questa cartella (contiene anche il codice ereditato dalla V4 in orario/):
 #   docker build helper/OCR/V5-Gemini      (oppure deploy/compose.yaml, profilo ocr-gemini)
-FROM python:3.13-slim
+FROM python:3.15-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
