@@ -1,5 +1,5 @@
 # Immagine del backend: la stessa per l'API (uvicorn) e per il worker della bacheca (deploy/compose.yaml).
-FROM python:3.13-slim
+FROM python:3.15-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
