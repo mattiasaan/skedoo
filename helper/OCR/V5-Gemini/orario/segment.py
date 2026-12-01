@@ -134,16 +134,19 @@ class Box:
                    max(0, self.x - pad):min(W, self.x + self.w + pad)]
 
 
-def _bordi_rossi(img: np.ndarray, b: "Box", spessore=6, soglia=0.6) -> bool:
-    """Bordi sinistro e destro del riquadro rossi (rosso vero, non arancio): e' un pezzo del pannello
-    CAMBIO AULA."""
+def _bordi_rossi(img: np.ndarray, b: "Box", spessore=6, soglia=0.5) -> bool:
+    """Lati sinistro e destro del riquadro rossi (rosso vero, non arancio), in media: e' il pannello
+    CAMBIO AULA o un suo pezzo. Il pannello e' rosso fino al bordo (sulle foto 0.75-1.0; un lato puo' avere
+    una colonna scura); un riquadro con solo una fascia rossa dentro una cornice di altro colore (es.
+    "CLASSI IN F.S.L." beige con la scritta su rosso) sta a 0. I lati alto e basso non contano: in un pezzo
+    di pannello spezzato uno dei due e' la giunzione nera."""
     c = img[b.y:b.y + b.h, b.x:b.x + b.w]
     if c.shape[1] < 3 * spessore:
         return False
     hsv = cv2.cvtColor(c, cv2.COLOR_BGR2HSV)
     h, s, v = hsv[:, :, 0], hsv[:, :, 1], hsv[:, :, 2]
     rosso = ((h <= 8) | (h >= 170)) & (s > 150) & (v > 100)
-    return bool(rosso[:, :spessore].mean() >= soglia and rosso[:, -spessore:].mean() >= soglia)
+    return bool((rosso[:, :spessore].mean() + rosso[:, -spessore:].mean()) / 2 >= soglia)
 
 
 def _unisci_pannello_rosso(img: np.ndarray, boxes: List["Box"], max_gap=8, tol_x=6) -> List["Box"]:
@@ -181,6 +184,61 @@ def _unisci_pannello_rosso(img: np.ndarray, boxes: List["Box"], max_gap=8, tol_x
     return boxes
 
 
+def _classifica(img: np.ndarray, x, y, w, h):
+    inner = img[y + 3:y + h - 3, x + 3:x + w - 3]
+    if inner.size == 0:
+        return None
+    med = np.median(inner.reshape(-1, 3), axis=0)
+    col = nome_colore(med)
+    b = Box(x, y, w, h, col, famiglia_da_colore(col, y))
+    if b.famiglia == "cambio_aula" and not _bordi_rossi(img, b):
+        b.famiglia = "info"     # scritta su fascia rossa dentro un riquadro di altro colore, non un pannello
+    return b
+
+
+def _separatori(crop: np.ndarray, min_parte=20, min_spessore=2, quota=0.9):
+    """Linee scure orizzontali da bordo a bordo dentro un riquadro chiaro: (inizio, fine) di ognuna, solo se
+    sopra e sotto restano almeno `min_parte` px. Scuro = nessun canale sopra 100 (bordo nero e alone JPEG)."""
+    frac = (crop.max(axis=2) < 100).mean(axis=1)
+    out, s = [], None
+    for i, f in enumerate(list(frac >= quota) + [False]):
+        if f and s is None:
+            s = i
+        elif not f and s is not None:
+            if i - s >= min_spessore and s >= min_parte and len(frac) - i >= min_parte:
+                out.append((s, i))
+            s = None
+    return out
+
+
+def _dividi_riquadri_uniti(img: np.ndarray, boxes: List[Box]) -> List[Box]:
+    """Divide i riquadri chiari attaccati che il taglio X-Y non separa.
+
+    Due riquadri uno sotto l'altro separati solo da un bordo nero sottile (1 px per riquadro, in mezzo
+    l'alone grigio della compressione JPEG) non danno le 2 righe di "vuoto" che servono al taglio: diventano
+    un riquadro solo e il secondo finisce nella nota del primo (14 maggio: ESCE ALLE 12.35 dentro ESCE ALLE
+    11.45, uscite di 1A, 2OD, 3I, 3J perse). Solo riquadri bianchi/gialli/chiari: dentro il pannello rosso
+    le righe nere sono quasi da bordo a bordo."""
+    out = []
+    for b in boxes:
+        if b.famiglia not in ("bianco", "giallo", "chiaro"):
+            out.append(b)
+            continue
+        y0 = 0
+        parti = []
+        for a, z in _separatori(b.crop(img)) + [(b.h, b.h)]:
+            parti.append((y0, a))
+            y0 = z
+        if len(parti) == 1:
+            out.append(b)
+            continue
+        for a, z in parti:
+            p = _classifica(img, b.x, b.y + a, b.w, z - a)
+            if p is not None:
+                out.append(p)
+    return out
+
+
 def segmenta_riquadri(img: np.ndarray, min_area=300) -> List[Box]:
     m = _gap_mask(img)
     leaves = []
@@ -189,12 +247,10 @@ def segmenta_riquadri(img: np.ndarray, min_area=300) -> List[Box]:
     for (x, y, w, h) in leaves:
         if w * h < min_area or w < 12 or h < 8:
             continue
-        inner = img[y + 3:y + h - 3, x + 3:x + w - 3]
-        if inner.size == 0:
-            continue
-        med = np.median(inner.reshape(-1, 3), axis=0)
-        col = nome_colore(med)
-        boxes.append(Box(x, y, w, h, col, famiglia_da_colore(col, y)))
+        b = _classifica(img, x, y, w, h)
+        if b is not None:
+            boxes.append(b)
+    boxes = _dividi_riquadri_uniti(img, boxes)
     boxes = _unisci_pannello_rosso(img, boxes)
     boxes.sort(key=lambda b: (b.x > img.shape[1] * 0.5, b.y, b.x))
     return boxes

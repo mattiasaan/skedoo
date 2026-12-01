@@ -214,6 +214,9 @@ def _abbassa(item, livello, motivo):
 _INTESTAZIONE_RE = re.compile(r"\b(ENTR\w*|ESC\w*|ALLE|N[O0]\s*L[EF]Z\w*|POM\w*)\b")
 
 
+_ALTRA_INTESTAZIONE_RE = re.compile(r"\b(ENTRA|ESCE)\s+ALLE\b|\bN[O0]\s*L[EF]Z\b")
+
+
 def _sembra_intestazione(testo):
     """Prima riga che ricorda ENTRA/ESCE ALLE / NO LEZ. POM.: potrebbe essere un riquadro
     principale letto male, non una nota."""
@@ -290,6 +293,9 @@ def _applica(res, u, let, letti, cfg):
     if p.kind in ("entra", "esce", "nolez"):
         nota = " ".join(p.note_lines)
         e = valuta(p, let.errore, testo_libero=nota if nota.strip() else None)
+        if _ALTRA_INTESTAZIONE_RE.search(P.norm(nota)):
+            # due riquadri letti come uno: le classi del secondo sono finite nella nota del primo
+            e.abbassa(BASSA, "altro_riquadro_nella_nota")
         campi = {}
         if p.kind != "nolez":
             campi["ora"] = p.ora

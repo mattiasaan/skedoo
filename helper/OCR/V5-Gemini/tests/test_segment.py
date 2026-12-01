@@ -92,11 +92,67 @@ class TestPannelloSpezzato(unittest.TestCase):
                 famiglie = [b.famiglia for b in destra(img)]
                 self.assertEqual(famiglie, ["cambio_aula", "info"])
 
+    def test_fascia_rossa_in_un_riquadro_beige_non_e_un_pannello(self):
+        """'CLASSI IN F.S.L. : 5 MAT + 5 T' (19 novembre): riquadro beige con la scritta su una fascia rossa
+        che ne copre quasi tutto l'interno. Il colore mediano e' rosso, ma non e' un pannello CAMBIO AULA:
+        prima le sue 'righe' diventavano voci bassa senza orari."""
+        img = cartellone(RIGHE[:4])
+        cv2.rectangle(img, (PX0, 190), (PX1 - 1, 220), (200, 215, 220), -1)
+        cv2.rectangle(img, (PX0 + 6, 194), (PX1 - 7, 215), ROSSO, -1)
+        _testo(img, "CLASSI IN F.S.L. : 5 MAT + 5 T", PX0 + 20, 208)
+        self.assertEqual([b.famiglia for b in destra(img)], ["info", "cambio_aula"])
+
     def test_pannello_normale_invariato(self):
         img = cartellone(RIGHE[:4])
         pannelli = [b for b in destra(img) if b.famiglia == "cambio_aula"]
         self.assertEqual(len(pannelli), 1)
         self.assertEqual(len(righe_pannello(pannelli[0].crop(img))), 5)
+
+
+VERDE_CHIARO = (204, 255, 205)
+
+
+def colonna_sinistra(separatore):
+    """Due riquadri verde chiaro (ESCE ALLE 11.45 e ESCE ALLE 12.35) uno sotto l'altro, con in mezzo le righe
+    di `separatore` (colori BGR dall'alto). Accanto, un pannello rosso perche' il taglio X-Y guardi la colonna."""
+    img = cartellone(RIGHE[:4])
+    y = 235
+    cv2.rectangle(img, (5, y), (299, y + 36), VERDE_CHIARO, -1)
+    _testo(img, "ESCE ALLE 11.45", 90, y + 14, 0.45)
+    _testo(img, "1 F + 1 L + 3 L", 90, y + 30, 0.45)
+    y += 37
+    for colore in separatore:
+        cv2.line(img, (5, y), (299, y), colore, 1)
+        y += 1
+    cv2.rectangle(img, (5, y), (299, y + 65), VERDE_CHIARO, -1)
+    _testo(img, "ESCE ALLE 12.35", 90, y + 14, 0.45)
+    _testo(img, "1 A + 2 OD + 3 I* + 3 J**", 60, y + 30, 0.45)
+    return img
+
+
+def sinistra(img):
+    return [b for b in segmenta_riquadri(img) if b.x < img.shape[1] * 0.5 and b.famiglia != "titolo"]
+
+
+class TestRiquadriAttaccati(unittest.TestCase):
+    def test_bordo_sottile_divide_i_riquadri(self):
+        """14 maggio: bordo nero di 1 px per riquadro e in mezzo l'alone grigio del JPEG (non abbastanza scuro
+        per il taglio X-Y): prima i due riquadri diventavano uno e il secondo finiva nella nota del primo."""
+        img = colonna_sinistra([NERO, (80, 85, 90), (80, 85, 90), NERO])
+        boxes = sinistra(img)
+        self.assertEqual([b.famiglia for b in boxes if b.y >= 230], ["chiaro", "chiaro"])
+        alto, basso = [b for b in boxes if b.y >= 230]
+        self.assertLessEqual(alto.y + alto.h, 273)
+        self.assertGreaterEqual(basso.y, 273)
+
+    def test_riquadro_senza_separatore_resta_intero(self):
+        img = colonna_sinistra([VERDE_CHIARO, VERDE_CHIARO, VERDE_CHIARO, VERDE_CHIARO])
+        self.assertEqual([b.famiglia for b in sinistra(img) if b.y >= 230], ["chiaro"])
+
+    def test_linea_sottile_non_divide(self):
+        """Una sola riga scura (riga di tabella, sottolineatura) non e' un bordo tra due riquadri."""
+        img = colonna_sinistra([VERDE_CHIARO, NERO, VERDE_CHIARO, VERDE_CHIARO])
+        self.assertEqual([b.famiglia for b in sinistra(img) if b.y >= 230], ["chiaro"])
 
 
 if __name__ == "__main__":

@@ -30,7 +30,12 @@ alla pari):
 - se il taglio X-Y spezza il pannello CAMBIO AULA (due righe nere attaccate, con accanto solo legno), i pezzi allineati,
   attaccati e con i bordi laterali rossi vengono riuniti. Prima il pezzo sotto, quasi tutto nero, finiva tra i
   riquadri informativi e le sue righe andavano perse senza nessun avviso (cartellone del 2 dicembre: 2B e 3L);
-- un secondo riquadro blu che non è un titolo leggibile (es. ATTIVITÀ MODULARE) non sostituisce un titolo già letto.
+- un secondo riquadro blu che non è un titolo leggibile (es. ATTIVITÀ MODULARE) non sostituisce un titolo già letto;
+- un riquadro rosso al centro ma non sui lati (es. "CLASSI IN F.S.L." beige con la scritta su una fascia rossa) non è
+  un pannello CAMBIO AULA: è informativo e non viene inviato. Prima le sue "righe" diventavano voci `bassa`;
+- due riquadri chiari attaccati, separati solo dal bordo nero sottile (14 maggio: ESCE ALLE 11.45 e 12.35), vengono
+  divisi su una linea scura da bordo a bordo spessa almeno 2 px. Se comunque un'altra intestazione (ENTRA/ESCE ALLE,
+  NO LEZ.) finisce nella nota di un riquadro, la voce è `bassa` (`altro_riquadro_nella_nota`), non più `alta`.
 
 I riquadri informativi (FSL, viaggi, docenti assenti) con `"leggi_note_libere": false` (default della V4)
 non vengono letti e quindi **non vengono inviati a Google**. Vengono inviati solo titolo, riquadri

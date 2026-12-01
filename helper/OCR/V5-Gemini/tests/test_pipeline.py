@@ -189,6 +189,34 @@ class TestSecondoRiquadroBlu(unittest.TestCase):
         self.assertEqual(res["titolo_affidabilita"], "alta")
 
 
+class TestAltroRiquadroNellaNota(unittest.TestCase):
+    """Se due riquadri vengono letti come uno, le classi del secondo finiscono nella nota del primo: la voce
+    non puo' restare 'alta' (14 maggio: uscite di 1A, 2OD, 3I, 3J perse in silenzio)."""
+
+    def leggi(self, testo):
+        import numpy as np
+        import cv2
+        cfg = dict(load_config(), anno=2026, salva_ritagli=False)
+        img = np.full((452, 604, 3), (20, 50, 100), np.uint8)
+        cv2.rectangle(img, (7, 8), (601, 40), (255, 0, 0), -1)
+        cv2.rectangle(img, (7, 60), (290, 160), (204, 255, 205), -1)
+
+        class Motore(FintoGemini):
+            def read_batch(self, items):
+                return {uid: (["GIOVEDÌ 14 MAGGIO"] if kind == "titolo" else testo) for uid, kind, _ in items}
+        return G.processa_array(img, "cartellone.png", Motore(), cfg, log=lambda m: None)
+
+    def test_intestazione_nella_nota(self):
+        res = self.leggi(["ESCE ALLE 11.45", "1 F + 1 L", "ESCE ALLE 12.35", "1 A + 2 OD"])
+        voce = res["uscite"][0]
+        self.assertEqual(voce["affidabilita"], "bassa")
+        self.assertIn("altro_riquadro_nella_nota", voce["motivi"])
+
+    def test_nota_normale_resta_alta(self):
+        res = self.leggi(["ESCE ALLE 11.45", "1 F + 1 L*", "* ROSSI anticipa 6° a 4° (301)"])
+        self.assertEqual(res["uscite"][0]["affidabilita"], "alta")
+
+
 class TestColoreRiquadri(unittest.TestCase):
     def setUp(self):
         self.cfg = load_config()
