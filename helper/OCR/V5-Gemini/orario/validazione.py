@@ -83,7 +83,7 @@ _MOTIVI_MEDI = ("classe_fuori_elenco", "aula_fuori_elenco", "aula_nominale_scono
                 "orari_sovrapposti_aule_diverse", "riga_duplicata",
                 "classe_in_entrata_e_uscita_stessa_ora",
                 "cambio_aula_pomeridiano_con_no_lezioni_pomeridiane",
-                "aula_composta", "classe_dedotta_da_riga_precedente")
+                "aula_composta", "classe_dedotta_da_riga_precedente", "tutte_le_classi")
 
 
 def livello_da_motivi(motivi) -> str:

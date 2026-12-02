@@ -485,6 +485,7 @@ class BoxRead:
 
 _HEADER_RE = re.compile(r"^([A-Z']{2,8})\s*ALLE\s*([0-2OILS|]?[0-9OILS|])\s*[.:,;]\s*([0-5OILS|][0-9OILS|])")
 _NOLEZ_RE = re.compile(r"^N[O0]\s*L[EF]Z")
+_TUTTE_RE = re.compile(r"^TUTTE\s+LE\s+CLASSI\s*[.!]?$")
 
 
 def _kind_from_word(word: str):
@@ -561,6 +562,12 @@ def parse_box(lines, color_hint: str, cfg: dict) -> BoxRead:
     # --- righe di classi, poi note
     in_notes = False
     for ln in ls[1:]:
+        if not in_notes and not r.classi and _TUTTE_RE.match(ln) and cfg.get("classi_valide"):
+            # "ESCE ALLE 16.10 / TUTTE LE CLASSI": vale per ogni classe dell'elenco (l'app incrocia le ore
+            # perse con l'orario di ciascuna). Resta 'media': la lista non e' stata letta dal cartellone.
+            r.classi.extend(ClassTok(c) for c in cfg["classi_valide"])
+            r.warnings.append("tutte_le_classi")
+            continue
         if not in_notes and not _looks_like_note(ln):
             toks = _split_class_tokens(ln)
             if toks is not None and all(t.valid for t in toks):

@@ -143,6 +143,80 @@ class TestTitoloAbbreviato(unittest.TestCase):
         self.assertEqual(valuta(sbagliato).affidabilita, "bassa")
 
 
+class TestSecondoRiquadroBlu(unittest.TestCase):
+    """Il 1 dicembre il riquadro ATTIVITA' MODULARE, blu come il titolo, sostituiva il titolo già letto:
+    titolo 'bassa' e cartellone da verificare anche se la data era giusta."""
+
+    TITOLO = ["MARTEDÌ 01 DICEMBRE"]
+    MODULARE = ["ATTIVITÀ MODULARE", "1 MAQ 14.30 - 17.30 LAB. D202", "ROBOTICA EDUCATIVA"]
+
+    def setUp(self):
+        import numpy as np
+        import cv2
+        self.cfg = dict(load_config(), anno=2026, salva_ritagli=False)
+        img = np.full((452, 604, 3), (20, 50, 100), np.uint8)              # legno
+        cv2.rectangle(img, (7, 8), (601, 40), (255, 0, 0), -1)            # titolo
+        cv2.rectangle(img, (7, 339), (287, 386), (255, 0, 0), -1)         # attività modulare
+        self.img = img
+
+    def leggi(self, primo, secondo):
+        class Motore(FintoGemini):
+            def read_batch(self, items):
+                titoli = [uid for uid, kind, _ in items if kind == "titolo"]
+                return {uid: (primo if uid == titoli[0] else secondo) for uid in titoli}
+        units = G.costruisci_unita(self.img, "cartellone", self.cfg)
+        self.assertEqual([u.kind for u in units], ["titolo", "titolo"])
+        return G.processa_array(self.img, "cartellone.png", Motore(), self.cfg, log=lambda m: None)
+
+    def test_titolo_gia_letto_non_viene_sostituito(self):
+        res = self.leggi(self.TITOLO, self.MODULARE)
+        self.assertEqual(res["data_iso"], "2026-12-01")
+        self.assertEqual(res["titolo_unit_id"], "cartellone_01_titolo")
+        self.assertEqual(res["titolo_affidabilita"], "alta")
+        self.assertEqual(res["stato"], "completo")
+        self.assertEqual(res["da_verificare"], [])
+
+    def test_titolo_illeggibile_resta_da_verificare(self):
+        res = self.leggi(self.MODULARE, self.MODULARE)
+        self.assertIsNone(res["data_iso"])
+        self.assertEqual(res["titolo_affidabilita"], "bassa")
+        self.assertEqual(res["stato"], "da_verificare")
+
+    def test_titolo_letto_dopo_un_riquadro_illeggibile(self):
+        res = self.leggi(self.MODULARE, self.TITOLO)
+        self.assertEqual(res["data_iso"], "2026-12-01")
+        self.assertEqual(res["titolo_unit_id"], "cartellone_02_titolo")
+        self.assertEqual(res["titolo_affidabilita"], "alta")
+
+
+class TestAltroRiquadroNellaNota(unittest.TestCase):
+    """Se due riquadri vengono letti come uno, le classi del secondo finiscono nella nota del primo: la voce
+    non puo' restare 'alta' (14 maggio: uscite di 1A, 2OD, 3I, 3J perse in silenzio)."""
+
+    def leggi(self, testo):
+        import numpy as np
+        import cv2
+        cfg = dict(load_config(), anno=2026, salva_ritagli=False)
+        img = np.full((452, 604, 3), (20, 50, 100), np.uint8)
+        cv2.rectangle(img, (7, 8), (601, 40), (255, 0, 0), -1)
+        cv2.rectangle(img, (7, 60), (290, 160), (204, 255, 205), -1)
+
+        class Motore(FintoGemini):
+            def read_batch(self, items):
+                return {uid: (["GIOVEDÌ 14 MAGGIO"] if kind == "titolo" else testo) for uid, kind, _ in items}
+        return G.processa_array(img, "cartellone.png", Motore(), cfg, log=lambda m: None)
+
+    def test_intestazione_nella_nota(self):
+        res = self.leggi(["ESCE ALLE 11.45", "1 F + 1 L", "ESCE ALLE 12.35", "1 A + 2 OD"])
+        voce = res["uscite"][0]
+        self.assertEqual(voce["affidabilita"], "bassa")
+        self.assertIn("altro_riquadro_nella_nota", voce["motivi"])
+
+    def test_nota_normale_resta_alta(self):
+        res = self.leggi(["ESCE ALLE 11.45", "1 F + 1 L*", "* ROSSI anticipa 6° a 4° (301)"])
+        self.assertEqual(res["uscite"][0]["affidabilita"], "alta")
+
+
 class TestColoreRiquadri(unittest.TestCase):
     def setUp(self):
         self.cfg = load_config()
@@ -153,6 +227,14 @@ class TestColoreRiquadri(unittest.TestCase):
                 r = G.parse_riquadro(["NO LEZ. POM.", "4 E"], hint, self.cfg)
                 self.assertEqual((r.kind, [c.classe for c in r.classi]), ("nolez", ["4E"]))
                 self.assertEqual(V4.valuta(r).affidabilita, "alta")
+
+    def test_tutte_le_classi(self):
+        """31 marzo: 'ESCE ALLE 16.10 / TUTTE LE CLASSI' era una voce bassa senza classi (non mostrata)."""
+        r = G.parse_riquadro(["ESCE ALLE 16.10", "TUTTE LE CLASSI"], "chiaro", self.cfg)
+        self.assertEqual([c.classe for c in r.classi], self.cfg["classi_valide"])
+        self.assertEqual(r.note_lines, [])
+        esito = V4.valuta(r)
+        self.assertEqual((esito.affidabilita, esito.motivi), ("media", ["tutte_le_classi"]))
 
     def test_entra_esce_col_colore_sbagliato_restano_bassa(self):
         r = G.parse_riquadro(["ESCE ALLE 12.35", "1 D"], "giallo", self.cfg)

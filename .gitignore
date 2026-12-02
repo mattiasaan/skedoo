@@ -359,6 +359,8 @@ legal/dpia.md
 # dati personali di terzi (docenti): immagini dei cartelloni della bacheca e PDF dell'orario della scuola.
 # Servono solo in locale (test dell'OCR, pdf_restructure.py): non vanno mai in un repository pubblico
 /helper/OCR/V5-Gemini/test_images/
+/helper/OCR/V5-Gemini/tests/images/
+/helper/OCR/V5-Gemini/output*/
 /history/OCR/V4-AI/test_images/
 /helper/orario_dataset/*.pdf
 
