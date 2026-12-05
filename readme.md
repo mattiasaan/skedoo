@@ -1,6 +1,6 @@
 # Skedoo
 
-**Skedoo** è una webapp che centralizza **orari scolastici, comunicazioni e modifiche giornaliere** in un'unica app moderna per studenti e professori.
+**Skedoo** è una webapp che centralizza **orari scolastici, comunicazioni e modifiche giornaliere** in un'unica app moderna per studenti.
 Il progetto nasce per risolvere un problema comune nelle scuole: informazioni frammentate tra **PDF statici, immagini nella bacheca e notifiche poco chiare**.
 Skedoo trasforma questi dati in un sistema **interattivo, aggiornato e notificabile**.
 
@@ -56,20 +56,6 @@ Integrazione con:
 * **Responsive UI** (telefono, tablet e desktop con sidebar)
 * **Push Notifications**
 
-Avvio in sviluppo (dettagli in [backend/docs/README.md](backend/docs/README.md) e [frontend/README.md](frontend/README.md)):
-
-```bash
-cd backend
-python -m uvicorn app.main:app --reload --host 0.0.0.0   # API su http://localhost:8000
-
-cd frontend
-npm install
-npm run dev            # http://localhost:5173, le chiamate /api/* passano dal proxy di Vite
-npm run dev -- --host  # per provarlo dal telefono sulla stessa rete
-```
-
-In produzione impostare `VITE_API_URL` con l'indirizzo dell'API (vedi `frontend/.env.example`).
-
 ## OCR
 
 Un servizio dedicato divide i cartelloni della bacheca in ritagli (OpenCV), li fa leggere all'API **Gemini** di Google
@@ -79,8 +65,7 @@ La pipeline si trova in [helper/OCR/V5-Gemini](helper/OCR/V5-Gemini/README.md). 
 
 ## Deploy (Raspberry Pi)
 
-Backend, database e OCR girano in container Docker, su un solo Raspberry o su due (stessa LAN o reti diverse):
-guida passo passo in [deploy/README.md](deploy/README.md).
+Backend, database e OCR girano in container Docker, su un solo Raspberry o su due (stessa LAN o reti diverse)
 
 # Sicurezza
 
@@ -98,6 +83,4 @@ Leggi [CONTRIBUTING.md](CONTRIBUTING.md) e il [Codice di condotta](CODE_OF_CONDU
 
 # Stato del Progetto
 
-**Work in Progress**
-
-Skedoo è attualmente in fase di sviluppo, il beta testing inizierà a breve.
+Skedoo è attualmente a pieno regime di funzionamento.
