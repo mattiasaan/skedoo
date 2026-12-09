@@ -72,6 +72,10 @@ class Settings(BaseSettings):
   push_quiet_start: str = Field("22:00", pattern=r"^\d{2}:\d{2}$")  # di notte niente notifiche:
   push_quiet_end: str = Field("06:30", pattern=r"^\d{2}:\d{2}$")  # quelle trovate partono alla fine del silenzio
 
+  # --- statistiche d'uso (app/usage.py, dashboard in deploy/stats): spente finché mancano STATS_TOKEN o DATABASE_URL ---
+  stats_token: str = ""  # lo manda la dashboard a GET /internal/stats
+  usage_retention_days: int = Field(365, ge=1)  # dopo tanti giorni senza usare l'app lo pseudonimo si cancella
+
   @property
   def origins(self) -> list[str]:
     return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
@@ -88,6 +92,11 @@ class Settings(BaseSettings):
   def push_enabled(self) -> bool:
     """Le iscrizioni stanno nel database: senza DATABASE_URL o senza chiavi VAPID le notifiche push sono spente."""
     return bool(self.vapid_public_key and self.vapid_private_key and self.database_url)
+
+  @property
+  def usage_enabled(self) -> bool:
+    """Senza token nessuno può leggere le statistiche: allora non si raccoglie niente."""
+    return bool(self.stats_token and self.database_url)
 
   @model_validator(mode="after")
   def _check_production(self):
@@ -108,6 +117,8 @@ class Settings(BaseSettings):
       problems.append("CORS_ORIGINS deve elencare le origini del frontend (niente '*')")
     if "*" in self.hosts:
       problems.append("ALLOWED_HOSTS deve elencare i domini dell'API (niente '*')")
+    if self.stats_token and len(self.stats_token) < 32:
+      problems.append("STATS_TOKEN deve avere almeno 32 caratteri (o restare vuoto: statistiche spente)")
     if problems:
       raise ValueError("Configurazione non valida per ENVIRONMENT=production:\n  - " + "\n  - ".join(problems))
     return self

@@ -1,0 +1,14 @@
+# Dashboard delle statistiche d'uso come servizio systemd DELL'UTENTE (niente root). Installazione in README.md.
+[Unit]
+Description=Skedoo: dashboard degli utenti (solo 127.0.0.1, pubblicata con tailscale serve)
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 %h/skedoo/deploy/stats/dashboard.py --port 8787
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target

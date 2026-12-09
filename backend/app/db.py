@@ -1,9 +1,9 @@
 """Database (PostgreSQL). Orari: `classes` 1 ── N `lessons`. Notifiche push: `push_subscriptions` e `push_sent`.
-Schema in docs/db-schema.md."""
-from datetime import datetime
+Statistiche d'uso: `usage_users` e `usage_days`. Schema in docs/db-schema.md."""
+from datetime import date, datetime
 from functools import lru_cache
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, String, UniqueConstraint, create_engine
+from sqlalchemy import JSON, Boolean, Date, DateTime, Integer, ForeignKey, String, UniqueConstraint, create_engine
 from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -63,6 +63,26 @@ class PushSent(Base):
   change_key: Mapped[str] = mapped_column(String(64), primary_key=True)  # sha256 di id + contenuto
   data: Mapped[str] = mapped_column(String(10), index=True)  # giorno della variazione: le righe passate si cancellano
   sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class UsageUser(Base):
+  """Un utente visto dall'API, per contare nuovi e ricorrenti (app/usage.py). Al posto dello username c'è un HMAC
+  con JWT_SECRET (diverso dallo pseudonimo dei log), e solo i giorni, non le ore. Cancellato dopo
+  `usage_retention_days` di inattività."""
+  __tablename__ = "usage_users"
+
+  user_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+  first_seen: Mapped[date] = mapped_column(Date)
+  last_seen: Mapped[date] = mapped_column(Date, index=True)
+
+
+class UsageDay(Base):
+  """Totali di un giorno: utenti nuovi (primo utilizzo) e ricorrenti (già visti in un giorno precedente). Solo numeri."""
+  __tablename__ = "usage_days"
+
+  day: Mapped[date] = mapped_column(Date, primary_key=True)
+  new_users: Mapped[int] = mapped_column(Integer, default=0)
+  returning_users: Mapped[int] = mapped_column(Integer, default=0)
 
 
 def make_engine(url: str) -> Engine:

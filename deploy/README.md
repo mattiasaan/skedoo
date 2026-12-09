@@ -301,6 +301,8 @@ Se l'OCR non è ancora pronto, le immagini vengono rilette al giro successivo. Q
 
 Per log, notifica di prova, OCR e database vedi [DEBUG.md](DEBUG.md).
 
+Quanti usano l'app (nuovi, ricorrenti, collegati adesso): dashboard nella tailnet, vedi [stats/README.md](stats/README.md).
+
 ```bash
 git pull && docker compose up -d --build     # aggiornare
 docker compose logs --tail 100 api           # log (nel journal, cancellati dopo 30 giorni)
@@ -312,7 +314,8 @@ docker compose exec -T db pg_dump -U skedoo skedoo | gzip > skedoo-$(date +%F).s
 gunzip -c skedoo-AAAA-MM-GG.sql.gz | docker compose exec -T db psql -U skedoo skedoo
 ```
 
-Il contenuto del database si ricrea in ogni momento reimportando gli orari. Il volume `app-data` (bacheca e cache
+Il contenuto del database si ricrea in ogni momento reimportando gli orari (tranne le statistiche d'uso, che
+ripartono da zero). Il volume `app-data` (bacheca e cache
 dell'OCR) si rigenera da solo: il worker legge solo le comunicazioni degli ultimi 14 giorni e cancella immagini e
 letture OCR più vecchie di 30 giorni (contengono cognomi di docenti). Un segreto si cambia in `.env` e si applica con
 `docker compose up -d`. Unica eccezione è `POSTGRES_PASSWORD`, che vale solo alla prima creazione del database: dopo si

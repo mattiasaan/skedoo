@@ -1,4 +1,5 @@
 import asyncio
+import inspect
 import logging
 from contextlib import asynccontextmanager, suppress
 
@@ -8,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import agenda, auth, grades, schedules, absences, board, debug, didactics, changes, lessons, push, push_sender, upstream
+from . import agenda, auth, grades, schedules, absences, board, debug, didactics, changes, lessons, push, push_sender, upstream, usage
 from .classeviva import store
 from .config import get_settings
 from .db import Base, get_engine
@@ -35,14 +36,16 @@ async def every(seconds: float, job, name: str) -> None:
   while True:
     await asyncio.sleep(seconds)
     try:
-      job()
+      result = job()
+      if inspect.isawaitable(result):
+        await result
     except Exception:  # noqa: BLE001 - vedi sopra
       logging.getLogger("skedoo").exception("%s non riuscito: riprovo tra %d s", name, seconds)
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-  if settings.schedule_source == "db" or settings.push_enabled:  # orari e iscrizioni push stanno nel database
+  if settings.schedule_source == "db" or settings.push_enabled or settings.usage_enabled:  # tabelle nel database
     with Session(get_engine()) as db:  # se il database non risponde meglio fallire subito che a ogni richiesta
       db.execute(select(1))
     Base.metadata.create_all(get_engine())  # crea solo le tabelle che mancano (vuote finché non importi gli orari)
@@ -54,6 +57,9 @@ async def lifespan(_: FastAPI):
   ]
   if settings.push_enabled:
     tasks.append(asyncio.create_task(push_sender.run_forever()))
+  if settings.usage_enabled:  # in un thread: se il database è lento non ferma le richieste
+    tasks.append(asyncio.create_task(every(usage.FLUSH_SECONDS, lambda: asyncio.to_thread(usage.tracker.flush),
+                                           "Statistiche d'uso")))
   try:
     yield
   finally:
@@ -61,6 +67,11 @@ async def lifespan(_: FastAPI):
       task.cancel()
       with suppress(asyncio.CancelledError):
         await task
+    if settings.usage_enabled:  # all'arresto (es. un deploy) non si perde l'ultimo minuto
+      try:
+        await asyncio.to_thread(usage.tracker.flush)
+      except Exception:  # noqa: BLE001 - l'arresto deve finire comunque
+        logging.getLogger("skedoo").exception("Statistiche d'uso non salvate all'arresto")
 
 
 app = FastAPI(
@@ -101,7 +112,7 @@ app.add_middleware(
 )
 register_error_handlers(app)
 
-for module in (auth, schedules, grades, agenda, absences, board, didactics, changes, lessons, push, debug):
+for module in (auth, schedules, grades, agenda, absences, board, didactics, changes, lessons, push, debug, usage):
   app.include_router(module.router)
 
 

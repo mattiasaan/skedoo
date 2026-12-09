@@ -15,6 +15,7 @@ import jwt
 from .classeviva import ActiveSession, store
 from .config import get_settings
 from .errors import AppError
+from .usage import tracker
 
 ALGORITHM = "HS256"
 ISSUER = AUDIENCE = "skedoo"
@@ -149,4 +150,5 @@ def current_session(creds: HTTPAuthorizationCredentials | None = Depends(_bearer
   token = decode_token(creds.credentials)
   session = store.get(token.sid, token.username)
   rate_limit(f"user:{token.username.lower()}", get_settings().rate_limit_user)
+  tracker.seen(token.username)  # statistiche d'uso (app/usage.py): solo in memoria fino al giro successivo
   return ActiveSession(session, token.key, token.auth_time)

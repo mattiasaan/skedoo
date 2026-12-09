@@ -1,6 +1,6 @@
 # Informativa sulla privacy
 
-*Ultimo aggiornamento: 30 novembre 2026*
+*Ultimo aggiornamento: 9 dicembre 2026*
 
 Questa informativa spiega quali dati personali tratta Skedoo, perché, per quanto tempo e quali diritti hai. È resa ai sensi degli articoli 13 e 14 del Regolamento (UE) 2016/679 ("GDPR") e del D.Lgs. 196/2003 ("Codice privacy").
 
@@ -8,7 +8,7 @@ In breve:
 
 - per usare Skedoo accedi con le tue credenziali ClasseViva: la password **non viene mai salvata su disco** e sul server resta **solo cifrata**, con una chiave che si trova unicamente sul tuo dispositivo;
 - voti, agenda, assenze, materiali e bacheca vengono letti da ClasseViva **quando li apri** e **non vengono archiviati** sui nostri server;
-- non usiamo cookie, pubblicità, profilazione né strumenti di analisi; non vendiamo né cediamo dati a nessuno.
+- non usiamo cookie, pubblicità, profilazione né strumenti di analisi di terzi; contiamo soltanto, con uno pseudonimo, quante persone usano Skedoo ogni giorno (punto 2.7); non vendiamo né cediamo dati a nessuno.
 
 ## 1. Titolare del trattamento
 
@@ -83,6 +83,16 @@ Se attivi le notifiche push dal Profilo (solo per gli studenti dell'ITT Galilei)
 - Per non inviare due volte la stessa variazione, il server ricorda quali variazioni ha già notificato a ogni classe (senza alcun riferimento alle persone) e lo cancella quando quel giorno è passato.
 - Puoi disattivarle in qualsiasi momento dal Profilo o dalle impostazioni del browser. L'iscrizione viene cancellata quando le disattivi, quando esci (logout) o quando il servizio di notifiche la segnala come non più valida.
 
+### 2.7 Statistiche d'uso
+
+Per sapere quante persone usano Skedoo (e dimensionare il server) contiamo, ogni giorno, quanti utenti lo usano per la prima volta e quanti tornano, e quanti sono collegati in quel momento.
+
+- Nel database salviamo per ogni utente solo uno **pseudonimo** del codice personale (un codice che non permette di risalire al codice personale senza una chiave segreta del server, diverso da quello dei log) e il **giorno** del primo e dell'ultimo utilizzo. Niente orari, indirizzi IP, dispositivi o pagine aperte.
+- Per ogni giorno salviamo solo due numeri: utenti nuovi e utenti ricorrenti.
+- Il numero di utenti collegati si calcola dalle sessioni in memoria (punto 2.1) e non viene salvato.
+- I numeri li vede solo il titolare, non sono pubblicati e non servono a prendere decisioni su singole persone.
+- Lo pseudonimo viene cancellato dopo 12 mesi in cui non usi Skedoo.
+
 ## 3. Perché trattiamo i dati e su quale base giuridica
 
 | Finalità | Base giuridica (art. 6 GDPR) |
@@ -90,6 +100,7 @@ Se attivi le notifiche push dal Profilo (solo per gli studenti dell'ITT Galilei)
 | Accedere a ClasseViva e mostrarti i tuoi dati scolastici (punti 2.1, 2.2, 2.3) | Esecuzione del servizio che hai richiesto (art. 6.1.b) |
 | Sicurezza del servizio, prevenzione degli abusi, risoluzione di problemi tecnici (punto 2.4) | Legittimo interesse a mantenere il servizio sicuro e funzionante (art. 6.1.f) |
 | Inviarti le notifiche push che hai attivato (punto 2.6) | Esecuzione del servizio che hai richiesto (art. 6.1.b) |
+| Contare quante persone usano Skedoo (punto 2.7) | Legittimo interesse a sapere quanto è usato il servizio per mantenerlo e dimensionarlo (art. 6.1.f), con dati pseudonimi e ridotti al minimo |
 | Mostrare orari e variazioni con i nomi dei docenti agli studenti della scuola (punto 2.5) | Legittimo interesse degli studenti a conoscere l'organizzazione delle lezioni (art. 6.1.f); i dati provengono da fonti che la scuola mette a disposizione dei propri studenti |
 | Rispondere a richieste e difendere i propri diritti | Obblighi di legge e legittimo interesse (art. 6.1.c e 6.1.f) |
 
@@ -108,6 +119,8 @@ Skedoo **non** prende decisioni automatizzate che producano effetti giuridici su
 | Log tecnici del server | Cancellati automaticamente dopo 30 giorni |
 | Iscrizione alle notifiche push | Finché non le disattivi, esci (logout) o il servizio di notifiche la segnala come scaduta |
 | Variazioni già notificate (per classe) | Fino alla fine del giorno della variazione |
+| Pseudonimo per le statistiche d'uso, con il giorno del primo e dell'ultimo utilizzo | 12 mesi dall'ultimo utilizzo |
+| Totali giornalieri di utenti nuovi e ricorrenti | Solo numeri, senza riferimento alle persone: senza limite |
 | Orari delle classi | Per l'anno scolastico in corso |
 | Variazioni d'orario | Fino alla fine del giorno della variazione |
 | Immagini dei cartelloni e risultati dell'OCR | Al massimo 30 giorni |
