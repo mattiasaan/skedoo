@@ -45,6 +45,9 @@ class GradesOut(BaseModel):
   periodo: int | None
   media_generale: float | None
   materie: list[SubjectOut]  # in ordine alfabetico
+  # tutte le materie della classe, anche senza voti: servono al frontend per abbinare i nomi dell'orario
+  # ("Gestione Progetto") alla materia giusta di ClasseViva e non a una che le somiglia e ha già dei voti
+  elenco_materie: list[str] = Field(default_factory=list)
 
 
 def _num(v):
@@ -79,7 +82,14 @@ def teachers_by_subject(raw) -> dict:
   return result
 
 
-def build_grades(raw: list[dict], anno: str, periodo: int | None, teachers: dict | None = None) -> GradesOut:
+def subject_names(raw) -> list[str]:
+  """Da ClasseViva `materie` ai nomi delle materie, come li scrivono i voti ("MATEMATICA")."""
+  names = (subject.get("description") for subject in raw or [] if isinstance(subject, dict))
+  return [name.strip() for name in names if isinstance(name, str) and name.strip()]
+
+
+def build_grades(raw: list[dict], anno: str, periodo: int | None, teachers: dict | None = None,
+                 names: list[str] | None = None) -> GradesOut:
   """Dal formato grezzo di ClasseViva a voti raggruppati per materia, con le medie."""
   by_subject: dict[tuple, list[GradeOut]] = defaultdict(list)
   for r in raw:
@@ -98,7 +108,8 @@ def build_grades(raw: list[dict], anno: str, periodo: int | None, teachers: dict
                               docenti=(teachers or {}).get(subject_id, [])))
   medie = [m.media for m in materie if m.media is not None]
   generale = round(sum(medie) / len(medie), 2) if medie else None
-  return GradesOut(anno=anno, periodo=periodo, media_generale=generale, materie=materie)
+  elenco = sorted(dict.fromkeys([*(names or []), *(m.materia for m in materie)]))
+  return GradesOut(anno=anno, periodo=periodo, media_generale=generale, materie=materie, elenco_materie=elenco)
 
 
 @router.get("", response_model=GradesOut)
@@ -113,9 +124,9 @@ async def get_grades(
   raw = await overview.grades(session, anno) if anno == _current_year() else None
   if raw is None:
     raw = await session.call("voti", anno)
-  try:  # i docenti sono un "di più": se ClasseViva non li restituisce i voti arrivano comunque
-    teachers = teachers_by_subject(await session.call("materie"))
+  try:  # docenti ed elenco delle materie sono un "di più": se ClasseViva non li restituisce i voti arrivano comunque
+    subjects = await session.call("materie")
   except AppError as e:
     log.info("Docenti delle materie non disponibili: %s", e.code)
-    teachers = {}
-  return build_grades(raw, anno, periodo, teachers)
+    subjects = []
+  return build_grades(raw, anno, periodo, teachers_by_subject(subjects), subject_names(subjects))

@@ -524,6 +524,18 @@ class SessionStore:
       users = {v.username.lower() for v in self._sessions.values()}
     self.cache.prune(users)
 
+  def activity(self, windows) -> dict:
+    """Per le statistiche d'uso (app/usage.py): sessioni aperte, utenti distinti con una sessione e utenti distinti
+    con una richiesta negli ultimi `seconds` per ogni finestra. Solo numeri, nessuno username esce di qui."""
+    now = time.monotonic()
+    with self._lock:
+      sessions = list(self._sessions.values())
+    return {
+      "sessions": len(sessions),
+      "users": len({s.username.lower() for s in sessions}),
+      "users_within": [len({s.username.lower() for s in sessions if now - s.last_used < w}) for w in windows],
+    }
+
   def logout(self, sid: str) -> None:
     """Chiude una sessione; se era l'ultima dell'utente, via anche le sue risposte in cache."""
     with self._lock:

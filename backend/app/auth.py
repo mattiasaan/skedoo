@@ -9,6 +9,7 @@ from .classeviva import ActiveSession, pseudonym, store
 from .config import get_settings
 from .errors import AppError
 from .security import client_ip, create_token, current_session, limiter, rate_limit, too_many
+from .usage import tracker
 
 log = logging.getLogger("skedoo")
 router = APIRouter(prefix="/auth", tags=["Auth"])
@@ -79,6 +80,7 @@ async def login(body: LoginIn, request: Request):
       log.warning("login fallito ip=%s user=%s", ip, pseudonym(username))  # mai il codice personale nei log
     raise
   limiter.reset(f"fail:{pair}")
+  tracker.seen(username)
   token, expires_in = create_token(username, session.sid, key)
   return TokenOut(access_token=token, expires_in=expires_in, utente=User(**session.profile))
 

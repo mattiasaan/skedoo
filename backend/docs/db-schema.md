@@ -65,3 +65,28 @@ erDiagram
   cambia, cambia `change_key` e la si notifica di nuovo. Le righe dei giorni passati si cancellano a ogni giro.
 - Le iscrizioni a cui il servizio push risponde 404/410 (scadute o revocate) vengono cancellate.
 - Le due tabelle non hanno chiavi esterne verso `classes`: le notifiche funzionano anche con gli orari da JSON.
+
+## Statistiche d'uso
+
+Due tabelle (`app/usage.py`), create all'avvio dell'API quando `STATS_TOKEN` e `DATABASE_URL` sono impostati. Le legge
+la dashboard del titolare (`deploy/stats`) da `GET /internal/stats`.
+
+```mermaid
+erDiagram
+  usage_users {
+    varchar64 user_hash PK "HMAC-SHA256 dello username con JWT_SECRET"
+    date first_seen "primo utilizzo"
+    date last_seen "ultimo utilizzo (indice)"
+  }
+  usage_days {
+    date day PK
+    int new_users "utenti al primo utilizzo"
+    int returning_users "utenti già visti in un giorno precedente"
+  }
+```
+
+- `user_hash` usa il prefisso `usage:`: non coincide con lo pseudonimo dei log, quindi le due cose non si collegano.
+  Se cambia `JWT_SECRET` tutti gli utenti risultano nuovi una volta.
+- Solo giorni, mai ore: l'API tiene in memoria gli utenti visti e li scrive una volta al minuto.
+- Le righe di `usage_users` con `last_seen` più vecchio di `USAGE_RETENTION_DAYS` (default 365) si cancellano una
+  volta al giorno. `usage_days` contiene solo numeri e resta.

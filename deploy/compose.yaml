@@ -81,6 +81,9 @@ services:
       UPSTREAM_MAX_WAIT_SECONDS: ${UPSTREAM_MAX_WAIT_SECONDS:-8}
       CLASSEVIVA_SESSION_MAX_MINUTES: ${CLASSEVIVA_SESSION_MAX_MINUTES:-240}
       CLASSEVIVA_OVERVIEW: ${CLASSEVIVA_OVERVIEW:-false}
+      # statistiche d'uso per la dashboard (deploy/stats): vuoto = spente, l'API non raccoglie niente
+      STATS_TOKEN: ${STATS_TOKEN:-}
+      USAGE_RETENTION_DAYS: ${USAGE_RETENTION_DAYS:-365}
     volumes:
       - app-data:/app/data:ro  # l'API legge soltanto le variazioni scritte dal worker
     ports:

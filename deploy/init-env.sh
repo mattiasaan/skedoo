@@ -35,7 +35,7 @@ fill JWT_SECRET "$(secret)"
 [ -z "$(tail -c1 .env)" ] || echo >> .env
 # riparazione di un .env già rovinato da una versione precedente di questo script ("ALTRO=xVAPID_PUBLIC_KEY=")
 sed -i 's/^\(..*\)\(VAPID_P[A-Z]*_KEY=\)$/\1\n\2/' .env
-for name in VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY; do
+for name in VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY STATS_TOKEN; do
   grep -q "^$name=" .env || printf '%s=\n' "$name" >> .env
 done
 
@@ -65,6 +65,9 @@ if ! grep -q "^VAPID_PRIVATE_KEY=." .env || ! grep -q "^VAPID_PUBLIC_KEY=." .env
     echo "    docker compose run --rm api python -m scripts.generate_vapid"
   fi
 fi
+# token della dashboard degli utenti (deploy/stats): un .env creato prima non ha la riga, aggiunta sopra
+fill STATS_TOKEN "$(secret)"
+
 if [ -n "$OCR_TOKEN_ARG" ]; then
   sed -i "s|^OCR_TOKEN=.*|OCR_TOKEN=$OCR_TOKEN_ARG|" .env
   echo "  OCR_TOKEN impostato"

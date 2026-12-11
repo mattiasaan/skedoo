@@ -200,6 +200,15 @@ def test_grades_work_without_teachers(client, auth):
   r = client.get("/grades", headers=auth)
   assert r.status_code == 200
   assert all(m["docenti"] == [] for m in r.json()["materie"])
+  assert r.json()["elenco_materie"] == ["ITALIANO", "MATEMATICA"]  # senza l'elenco di ClasseViva: quelle con voti
+
+
+def test_grades_list_every_subject_even_without_grades(client, auth, monkeypatch):
+  import conftest
+  monkeypatch.setattr(conftest, "SUBJECTS", [*conftest.SUBJECTS, {"id": 12, "description": "GESTIONE PROGETTO", "teachers": []}])
+  r = client.get("/grades", headers=auth).json()
+  assert [m["materia"] for m in r["materie"]] == ["ITALIANO", "MATEMATICA"]  # le materie con voti restano le stesse
+  assert r["elenco_materie"] == ["GESTIONE PROGETTO", "ITALIANO", "MATEMATICA"]
 
 
 # ---------- assenze ----------
