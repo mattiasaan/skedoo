@@ -129,3 +129,37 @@ export function subjectMatches(lessonSubject, eventSubject) {
 	const eventWords = meaningful(event)
 	return lessonWords.some((word) => eventWords.some((other) => word.slice(0, 5) === other.slice(0, 5)))
 }
+
+// parole che non dicono nulla della materia ("di", "e", "ed" sono già scartate perché corte)
+const STOP_WORDS = new Set(['del', 'della', 'delle', 'dei', 'degli', 'dell', 'per', 'con', 'tra'])
+
+/** Quanto due parole indicano la stessa cosa: 1 uguali, 0.75 abbreviate ("prog." / "progettazione") o con la stessa radice. */
+function wordSimilarity(a, b) {
+	if (a === b) return 1
+	const [short, long] = a.length <= b.length ? [a, b] : [b, a]
+	if (long.startsWith(short) || (short.length >= 5 && short.slice(0, 5) === long.slice(0, 5))) return 0.75
+	return 0
+}
+
+/**
+ * Quanto due nomi indicano la stessa materia: 0 se subjectMatches li tiene distinti, 3 se uguali, altrimenti
+ * fino a 1, di più quante più parole hanno in comune da entrambe le parti. Serve a scegliere tra materie simili:
+ * "TECNOLOGIE E PROGETTAZIONE DI SISTEMI INFORMATICI…" e "GESTIONE PROGETTO…" si somigliano (progettazione,
+ * progetto) ma "Tec. Prog. Sistemi Inf." dell'orario è molto più vicino alla prima.
+ * Che un nome sia dentro l'altro non conta di più: "Storia" è dentro "Disegno e storia dell'arte".
+ */
+export function subjectScore(first, second) {
+	if (!subjectMatches(first, second)) return 0
+	const a = normalizeText(first)
+	const b = normalizeText(second)
+	if (a === b) return 3
+	const words = (text) => text.split(' ').filter((word) => word.length >= 3 && !STOP_WORDS.has(word))
+	const aWords = words(a)
+	const bWords = words(b)
+	// quota delle parole di `from` che si ritrovano in `to`
+	const coverage = (from, to) => (from.length
+		? from.reduce((sum, word) => sum + Math.max(0, ...to.map((other) => wordSimilarity(word, other))), 0) / from.length
+		: 0)
+	// un minimo anche se le parole non combaciano ("fisica" dentro "geofisica"): per subjectMatches si somigliano
+	return Math.max(0.01, (coverage(aWords, bWords) + coverage(bWords, aWords)) / 2)
+}
