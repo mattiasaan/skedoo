@@ -8,7 +8,7 @@ requests>=2.32.4  # usata direttamente per i download in streaming (app/download
 python-dotenv
 tzdata
 sqlalchemy>=2.1.9
-psycopg[binary]>=3.3.9
+psycopg[binary]>=3.3.10
 pywebpush>=2.5.0  # notifiche push (Web Push con VAPID, app/push.py)
 
 opencv-python
